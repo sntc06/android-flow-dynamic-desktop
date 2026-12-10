@@ -1,5 +1,6 @@
 package tw.idv.sntc06.silkflow;
 
+import android.app.WallpaperColors;
 import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.*;
@@ -21,6 +22,17 @@ public class FlowWallpaper extends WallpaperService {
         final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
 
         Renderer() { Looks.migrate(prefs); paint.setShader(shader); }
+
+        @Override
+        public WallpaperColors onComputeColors() {
+            int[] colors = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0));
+            Bitmap swatches = Bitmap.createBitmap(colors, colors.length, 1, Bitmap.Config.ARGB_8888);
+            try {
+                return WallpaperColors.fromBitmap(swatches);
+            } finally {
+                swatches.recycle();
+            }
+        }
         void schedule() {
             handler.removeCallbacks(frame);
             if (frames > 0) android.util.Log.i("SilkFlow", "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart) + " ms");
@@ -53,11 +65,13 @@ public class FlowWallpaper extends WallpaperService {
             int s = prefs.getInt("styleV2",0), p = prefs.getInt("paletteV2",0);
             int version = prefs.getInt("colorRevision",0);
             if (s != style || p != palette || revision != version) {
+                boolean colorsChanged = p != palette || revision != version;
                 revision = version;
                 style = s;
                 palette = p;
                 shader.setIntUniform("style",s);
                 shader.setInputShader("rampTexture",Looks.ramp(Looks.selectedColors(prefs,p),s));
+                if (colorsChanged) notifyColorsChanged();
             }
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
