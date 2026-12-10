@@ -1,0 +1,125 @@
+uniform float2 size;
+uniform float t;
+uniform int style;
+uniform shader rampTexture;
+
+float2 gradient(float2 cell) {
+    float3 h = fract(cell.xyx * float3(.1031,.1030,.0973));
+    h += dot(h,h.yzx+33.33);
+    return 2.*fract((h.xx+h.yz)*h.zy)-1.;
+}
+float noiseAt(float2 p) {
+    float2 cell=floor(p), v=fract(p);
+    float2 w=v*v*v*(v*(6.*v-15.)+10.);
+    float2 dx=float2(1,0), dy=dx.yx;
+    float lo=mix(dot(gradient(cell),v),dot(gradient(cell+dx),v-dx),w.x);
+    float hi=mix(dot(gradient(cell+dy),v-dy),dot(gradient(cell+1.),v-1.),w.x);
+    return 1.4*mix(lo,hi,w.y);
+}
+float field(float2 p) {
+    float sum=0., gain=.5;
+    for(int i=0;i<4;i++) {
+        sum+=gain*noiseAt(p);
+        p=float2(1.6*p.x-1.2*p.y,1.2*p.x+1.6*p.y)+float2(1.7,9.2);
+        gain*=.291;
+    }
+    return sum;
+}
+float grain(float2 p) {
+    float3 h=fract(p.xyx*.1031);
+    h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z);
+}
+float crescentStack(float2 p, float direction, float width, float fade, int count) {
+    float peak=-8., center=.014, gap=.12;
+    for (int i=0;i<7;i++) {
+        if (i>=count) break;
+        float k=float(i);
+        float span=width*pow(.81,k);
+        float x=p.x/span;
+        float bend=direction*(.5*p.x*p.x+3.2*pow(abs(p.x),4.));
+        float depth=(p.y-center-bend)/(.05*pow(.88,k));
+        float distance=.5*length(float2(x,depth))+.5*(abs(depth)+x*x);
+        peak=max(peak,(1.-distance)*(1.-k*fade)-.1*k*fade);
+        center+=gap;
+        gap*=.78;
+    }
+    return peak;
+}
+float halo(float peak) {
+    return peak>0. ? .3+.7*clamp(peak/.8,0.,1.) : .3*exp(peak*2.6);
+}half4 main(float2 xy) {
+    float2 seed=float2(-1.64894136,-28.77328469);
+    float2 pixel=float2(xy.x,size.y-xy.y);
+    float2 pos=(pixel-.5*size)/min(size.x,size.y);
+    float phase=0.;
+    bool direct=false;
+    if (style==0) {
+    float2 q=pos*.5385+seed*.37;
+    float2 drift=.054*float2(cos(t),sin(t));
+    float2 warp=float2(field(q+drift),field(q+float2(3.1,7.7)-drift));
+    float2 bent=q+2.5*warp;
+    float2 detail=float2(field(bent+float2(1.7,9.2)),field(bent+float2(8.3,2.8)));
+    float height=clamp(.3375+1.35*field(q+1.32*detail),0.,1.2);
+            phase=height*1.415;
+    } else {
+        float2 limit=.5*size/min(size.x,size.y);
+        float2 drift=.09*float2(cos(t),sin(t));
+        float2 sampleAt=1.1*pos+seed;
+        float2 w=pos+.18*float2(field(sampleAt+drift),field(sampleAt+float2(5.2,1.3)-drift));
+        float h=0.;
+        if (style==1) {
+            float2 d=(w+limit*float2(.20,.26))*float2(.62,1.);
+            h=1.-(length(d)+.072*field(2.*d+seed))/1.025;
+        } else if (style==2) {
+            h=1.-length(float2(.78*w.x,limit.y+.12-abs(w.y)))/.784;
+        } else if (style==3) {
+            float2 d=w-float2(-limit.x,limit.y), e=w+float2(-limit.x,limit.y);
+            float a=length(d)+.108*field(1.8*d+seed+drift);
+            float b=length(e)+.108*field(1.8*e-seed-drift);
+            a+=.048*sin(2.*atan(d.y,d.x)+3.6*a+.145);
+            b+=.048*sin(2.*atan(e.y,e.x)+3.6*b-.145);
+            h=max(1.-a/1.02,1.-b/.87);
+        } else if (style==4) {
+            float bend=.18*sin(w.x*2.2+.145)+.15*field(float2(w.x*.9,0)+seed);
+            h=1.-abs(w.y-bend)/.77;
+        } else if (style==5 || style==7) {
+            direct=true;
+            bool signal=style==7;
+            float span=2.*min(limit.x,limit.y*1.78)*1.2;
+            if(limit.x<limit.y) span*=signal ? 1.5 : 1.9;
+            float peak=crescentStack(float2(w.x,limit.y-w.y)/span,1.,signal ? .20 : .50,signal ? .20 : 0.,signal ? 3 : 6);
+            if(signal) peak=max(peak,crescentStack(float2(w.x,limit.y+w.y)/span,-1.,.28,.18,3));
+            h=halo(peak);
+        } else if (style==6) {
+            float depth=(limit.y-w.y)/(2.*limit.y);
+            h=1.-depth*1.6+.32*field(w*1.5+seed+drift);
+        } else if (style==8) {
+            direct=true;
+            float scale=limit.x<limit.y ? 1.48 : 1.19;
+            float2 d=w/scale-float2(-.42,.65);
+            float angle=atan(d.y,d.x)+.96;
+            float peak=-9.;
+            for(int i=0;i<6;i++){
+                float k=float(i)/5.;
+                float radius=mix(.38,1.,k);
+                float thickness=mix(.025,.085,k);
+                float wob=.36*field(float2(4.*angle,2.9*float(i))+seed+drift);
+                float2 e=float2(angle/mix(.4,.66,k),(length(d)-radius)/thickness-wob);
+                float strength=mix(.5,1.05,k);
+                peak=max(peak,(1.-.5*(length(e)+abs(e.y)+e.x*e.x))*strength-.25*(1.-min(strength,1.)));
+            }
+            h=halo(peak);
+        } else {
+            float shore=-.30*limit.y+.54*field(w*float2(1.1,.4)+seed+drift);
+            h=shore-w.y+.048*field(1.6*w+.5*seed-drift);
+        }
+        phase=direct ? clamp(h,0.,1.) : max(h,0.)*(style==9 ? 8.4 : style==4 ? 2.436 : 4.06);
+    }
+    float lookup=direct ? phase : fract(.5*phase);
+    half3 rgb=rampTexture.eval(float2(.5+1023.*lookup,.5)).rgb;
+    float2 px=floor(pixel);
+    float g=grain(px+seed*13.)+grain(px*1.37+91.7)-1.;
+    return half4(clamp(rgb+g*.5*mix(.07,.14,dot(rgb,half3(.299,.587,.114))),0.,1.),1.);
+}
+

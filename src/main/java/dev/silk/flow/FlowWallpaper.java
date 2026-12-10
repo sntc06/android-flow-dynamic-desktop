@@ -1,0 +1,74 @@
+package dev.silk.flow;
+
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.os.*;
+import android.service.wallpaper.WallpaperService;
+import android.view.SurfaceHolder;
+
+public class FlowWallpaper extends WallpaperService {
+    public Engine onCreateEngine() { return new Renderer(); }
+
+    private final class Renderer extends Engine {
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final RuntimeShader shader = Looks.shader(getResources());
+        final Paint paint = new Paint();
+        final Runnable frame = this::draw;
+        boolean visible, surface;
+        long previous, elapsed, intervalStart;
+        int frames;
+        int style = -1, palette = -1;
+        final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
+
+        Renderer() { Looks.migrate(prefs); paint.setShader(shader); }
+        void schedule() {
+            handler.removeCallbacks(frame);
+            if (frames > 0) android.util.Log.i("SilkFlow", "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart) + " ms");
+            frames = 0;
+            previous = 0;
+            if (visible && surface) handler.post(frame);
+        }
+        public void onVisibilityChanged(boolean value) { visible = value; schedule(); }
+        public void onSurfaceChanged(SurfaceHolder h,int format,int w,int height) {
+            super.onSurfaceChanged(h,format,w,height);
+            surface = true;
+            schedule();
+        }
+        public void onSurfaceDestroyed(SurfaceHolder h) {
+            surface = false;
+            schedule();
+            super.onSurfaceDestroyed(h);
+        }
+        public void onDestroy() {
+            visible = false;
+            schedule();
+            super.onDestroy();
+        }
+        void draw() {
+            if (!visible || !surface) return;
+            long now = SystemClock.uptimeMillis();
+            if (frames++ == 0) intervalStart = now;
+            if (previous != 0) elapsed += now - previous;
+            previous = now;
+            int s = prefs.getInt("styleV2",0), p = prefs.getInt("paletteV2",0);
+            if (s != style || p != palette) {
+                style = s;
+                palette = p;
+                shader.setIntUniform("style",s);
+                shader.setInputShader("rampTexture",Looks.ramp(p,s));
+            }
+            SurfaceHolder holder = getSurfaceHolder();
+            Canvas canvas = holder.lockHardwareCanvas();
+            try {
+                shader.setFloatUniform("size",canvas.getWidth(),canvas.getHeight());
+                shader.setFloatUniform("t",elapsed*.00018f);
+                canvas.drawPaint(paint);
+            } finally { holder.unlockCanvasAndPost(canvas); }
+            // Two 42 ms intervals and one 41 ms interval average 24 fps.
+            handler.postAtTime(frame, now + (frames % 3 == 0 ? 41 : 42));
+        }
+    }
+}
+
+
+
