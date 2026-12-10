@@ -1,13 +1,39 @@
+<img src="docs/images/icon.svg" width="80" alt="Silk Flow">
+
 # Silk Flow
+
+給 Android 13 以上裝置的動態漸層桌布。A live gradient wallpaper for Android 13 and later.
+
+| 設定 · Settings | 系統預覽 · Wallpaper preview |
+| --- | --- |
+| <img src="docs/images/settings.png" width="250" alt="Silk Flow settings on Pixel 7"> | <img src="docs/images/preview.png" width="250" alt="Android live wallpaper preview on Pixel 7"> |
 
 ## 繁體中文
 
-Silk Flow 是 Android 13 以上的動態桌布，靈感來自 [Backgrounds Supply 的 Wrapped 背景產生器](https://backgrounds.supply/tools/spotify-wrapped-template)。動畫以 12 fps 為目標，桌布不可見時會暫停繪圖。
+Silk Flow 的靈感來自 [Backgrounds Supply 的 Wrapped 背景產生器](https://backgrounds.supply/tools/spotify-wrapped-template)。你可以讓色帶像絲綢一樣流動，也可以選擇同心環或從角落暈開的漸層。
 
-開啟 Silk Flow，從 10 種樣式和 17 組內建色盤中選擇搭配，或點選背景色與五個漸層色來自訂配色。設定頁會更新同一張靜態預覽。點選「預覽動態桌布」即可查看動畫並套用。
+1. 開啟 Silk Flow，從 **Style** 選擇 10 種樣式之一，再從 **Palette** 搭配 17 組內建色盤。上方的靜態預覽會隨選擇更新。
+2. 點選背景或五個漸層色中的任一色，在色相滑桿和選色面板調整顏色。對照原色與新色後按「套用」，即可儲存為自訂色盤。點「好手氣」則會重新抽選樣式和全部六個顏色，取代目前的自訂色盤。
+3. 點「預覽動態桌布」查看動畫，再透過 Android 的「設定桌布」套用。
+
+動畫以 **12 fps** 為目標，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
 
 ## English
 
-Silk Flow is a live wallpaper for Android 13 and later, inspired by the [Wrapped background generator from Backgrounds Supply](https://backgrounds.supply/tools/spotify-wrapped-template). It targets 12 fps and pauses rendering when the wallpaper is hidden.
+Inspired by the [Wrapped background generator](https://backgrounds.supply/tools/spotify-wrapped-template), Silk Flow lets you pair flowing ribbons, rings and other animated shapes with your own colors.
 
-Open Silk Flow to pair any of the 10 styles with one of 17 palettes, or tap the background and five gradient colors to create your own palette. The still preview updates as you make changes. Tap the wallpaper preview button to see the animation and apply it.
+1. Open Silk Flow and pair any of the **10 styles** with one of **17 palettes**. The still preview updates as you choose.
+2. Tap the background or any of the five gradient colors. Choose a hue, drag across the panel to adjust saturation and brightness, then compare the original and new swatches before applying. **I'm Feeling Lucky** picks a random style and six new colors, replacing the current custom palette.
+3. Open the wallpaper preview to see the animation. Tap the system's **Set wallpaper** button to apply it.
+
+The animation targets **12 fps** and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
+
+## Build · 建置
+
+Use JDK 17, Android SDK Platform 36 and Gradle 8.11.1 (the CI configuration). Run this command from the repository root to build a debug APK:
+
+```sh
+gradle assembleDebug
+```
+
+APK output: `build/outputs/apk/debug/SilkFlow-debug.apk`. License: [MIT](LICENSE).
