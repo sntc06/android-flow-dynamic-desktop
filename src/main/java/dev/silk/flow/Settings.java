@@ -2,154 +2,172 @@ package dev.silk.flow;
 
 import android.app.WallpaperManager;
 import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.button.MaterialButton;
-import android.graphics.*;
-import android.util.LruCache;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import com.google.android.material.color.DynamicColors;
-import com.google.android.material.textview.MaterialTextView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.util.Arrays;
+import java.util.Locale;
 
 public class Settings extends AppCompatActivity {
-    LinearLayout body;
-    SharedPreferences prefs;
+    private final String[] slots={"背景","色彩 1","色彩 2","色彩 3","色彩 4","色彩 5"};
+    private final MaterialButton[] swatches=new MaterialButton[6];
+    private final String[] paletteNames=Arrays.copyOf(Looks.names,Looks.names.length+1);
+    private SharedPreferences prefs;
+    private LinearLayout body;
+    private View preview;
+    private RuntimeShader shader;
+    private MaterialButton styles,palettes;
+    private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
 
-    int dp(int n) { return Math.round(getResources().getDisplayMetrics().density*n); }
-    public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state){
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(state);
         prefs=getSharedPreferences("look",MODE_PRIVATE);
         Looks.migrate(prefs);
+        paletteNames[Looks.names.length]="自訂";
         ScrollView scroll=new ScrollView(this);
         body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(body);
         scroll.setOnApplyWindowInsetsListener((v,insets)->{
-            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            body.setPadding(bars.left+dp(24),bars.top+dp(24),bars.right+dp(24),bars.bottom+dp(24));
+            Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            body.setPadding(bars.left+dp(20),bars.top+dp(12),bars.right+dp(20),bars.bottom+dp(12));
             return insets;
         });
         setContentView(scroll);
-        label("Silk Flow",36);
-        options("Style","styleV2",Looks.styles);
-        options("Palette","paletteV2",Looks.names);
-        refresh();
-        MaterialButton apply=new MaterialButton(this);
-        apply.setText("預覽動態桌布");
-        apply.setOnClickListener(v->startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,FlowWallpaper.class))));
-        if (Intent.ACTION_MAIN.equals(getIntent().getAction())) body.addView(apply);
-    }
-    void label(String text,int size) {
-        MaterialTextView title=new MaterialTextView(this);
-        title.setText(text);
-        title.setTextSize(size);
-        title.setPadding(0,dp(16),0,dp(8));
+        TextView title=new TextView(this);
+        title.setText("Silk Flow");
+        title.setTextSize(28);
         body.addView(title);
-    }
-    final ExecutorService worker = Executors.newSingleThreadExecutor();
-    final LruCache<Integer,Bitmap> cache = new LruCache<>(48);
-    final ImageView[] styles = new ImageView[Looks.styles.length];
-    final ImageView[] palettes = new ImageView[Looks.names.length];
-    final MaterialButton[] styleButtons = new MaterialButton[styles.length];
-    final MaterialButton[] paletteButtons = new MaterialButton[palettes.length];
-
-    void options(String heading,String key,String[] names) {
-        label(heading,20);
-        boolean isStyle = key.equals("styleV2");
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        LinearLayout row = new LinearLayout(this);
-        scroll.addView(row);
-        body.addView(scroll);
-        for (int i=0;i<names.length;i++) {
-            final int index=i;
-            LinearLayout card=new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(0,0,dp(8),0);
-            row.addView(card);
-            ImageView image=new ImageView(this);
-            image.setScaleType(ImageView.ScaleType.FIT_XY);
-            card.addView(image,dp(90),dp(144));
-            (isStyle ? styles : palettes)[i]=image;
-            if (!isStyle) {
-                LinearLayout strip=new LinearLayout(this);
-                for (int color:Looks.colors[i]) {
-                    View swatch=new View(this);
-                    swatch.setBackgroundColor(color);
-                    strip.addView(swatch,new LinearLayout.LayoutParams(0,dp(6),1));
-                }
-                card.addView(strip,dp(90),dp(6));
-            }
-            MaterialButton button=new MaterialButton(this,null,
-                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            button.setCheckable(true);
-            button.setText(names[i]);
-            button.setTextSize(13);
-            button.setPadding(dp(3),0,dp(3),0);
-            button.setMinWidth(0);
-            card.addView(button,dp(90),-2);
-            (isStyle ? styleButtons : paletteButtons)[i]=button;
-            button.setOnClickListener(v->{
-                prefs.edit().putInt(key,index).apply();
-                refresh();
-            });
-            image.setOnClickListener(v->button.performClick());
-            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-    }
-
-    void refresh() {
-        int s=prefs.getInt("styleV2",0), p=prefs.getInt("paletteV2",0);
-        for (int i=0;i<styles.length;i++) {
-            styleButtons[i].setChecked(i==s);
-            styleButtons[i].setStrokeWidth(dp(i==s ? 3 : 1));
-            thumbnail(styles[i],i,p);
-        }
-        for (int i=0;i<palettes.length;i++) {
-            paletteButtons[i].setChecked(i==p);
-            paletteButtons[i].setStrokeWidth(dp(i==p ? 3 : 1));
-            thumbnail(palettes[i],s,i);
-        }
-    }
-
-    void thumbnail(ImageView image,int style,int palette) {
-        Integer key=style*Looks.names.length+palette;
-        if (key.equals(image.getTag())) return;
-        image.setTag(key);
-        Bitmap cached=cache.get(key);
-        image.setImageBitmap(cached);
-        if (cached!=null) return;
-        worker.execute(()->{
-            if (Thread.currentThread().isInterrupted()) return;
-            Bitmap bitmap=cache.get(key);
-            if (bitmap==null) {
-                RuntimeShader shader=Looks.shader(getResources());
-                shader.setIntUniform("style",style);
-                shader.setFloatUniform("size",120f,192f);
-                shader.setFloatUniform("t",0f);
-                shader.setInputShader("rampTexture",Looks.ramp(palette,style));
-                Paint paint=new Paint();
-                paint.setShader(shader);
-                Picture picture=new Picture();
-                Canvas canvas=picture.beginRecording(120,192);
+        shader=Looks.shader(getResources());
+        Paint paint=new Paint();
+        paint.setShader(shader);
+        preview=new View(this){
+            @Override protected void onDraw(Canvas canvas){
+                shader.setFloatUniform("size",getWidth(),getHeight());
                 canvas.drawPaint(paint);
-                picture.endRecording();
-                bitmap=Bitmap.createBitmap(picture,120,192,Bitmap.Config.HARDWARE);
-                cache.put(key,bitmap);
             }
-            Bitmap result=bitmap;
-            runOnUiThread(()->{
-                if (!isDestroyed() && key.equals(image.getTag())) image.setImageBitmap(result);
-            });
-        });
+        };
+        preview.setContentDescription("桌布預覽");
+        LinearLayout.LayoutParams frame=new LinearLayout.LayoutParams(dp(120),dp(224));
+        frame.gravity=Gravity.CENTER_HORIZONTAL;
+        frame.setMargins(0,dp(8),0,dp(8));
+        body.addView(preview,frame);
+        styles=selector("Style",Looks.styles,"styleV2");
+        palettes=selector("Palette",paletteNames,"paletteV2");
+        for(int row=0;row<2;row++){
+            LinearLayout line=new LinearLayout(this);
+            body.addView(line);
+            for(int col=0;col<3;col++){
+                int index=row*3+col;
+                MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+                b.setText(slots[index]);
+                b.setPadding(dp(4),0,dp(4),0);
+                b.setIconSize(dp(18));
+                b.setIconTint(null);
+                b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+                b.setOnClickListener(v->edit(index));
+                swatches[index]=b;
+                line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+            }
+        }
+        if(Intent.ACTION_MAIN.equals(getIntent().getAction())){
+            MaterialButton apply=new MaterialButton(this);
+            apply.setText("預覽動態桌布");
+            apply.setOnClickListener(v->startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,FlowWallpaper.class))));
+            body.addView(apply);
+        }
+        refresh();
     }
 
-    @Override protected void onDestroy() {
-        worker.shutdownNow();
-        super.onDestroy();
+    private MaterialButton selector(String label,String[] names,String key){
+        MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        b.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle(label)
+            .setSingleChoiceItems(names,prefs.getInt(key,0),(dialog,i)->{
+                SharedPreferences.Editor update=prefs.edit();
+                if(i==Looks.names.length && !prefs.contains("customColor0")){
+                    int[] current=Looks.selectedColors(prefs,prefs.getInt("paletteV2",0));
+                    for(int j=0;j<current.length;j++) update.putInt("customColor"+j,current[j]);
+                }
+                update.putInt(key,i).apply();
+                dialog.dismiss();
+                refresh();
+            }).setNegativeButton("取消",null).show());
+        body.addView(b);
+        return b;
+    }
+
+    private void refresh(){
+        int s=prefs.getInt("styleV2",0), p=prefs.getInt("paletteV2",0);
+        int[] colors=Looks.selectedColors(prefs,p);
+        styles.setText("Style  ·  "+Looks.styles[s]+"  ▾");
+        palettes.setText("Palette  ·  "+paletteNames[p]+"  ▾");
+        for(int i=0;i<colors.length;i++){
+            GradientDrawable dot=new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(colors[i]);
+            dot.setStroke(dp(1),0xff888888);
+            swatches[i].setIcon(dot);
+            swatches[i].setContentDescription(slots[i]+" "+hex(colors[i]));
+        }
+        shader.setIntUniform("style",s);
+        shader.setFloatUniform("t",0f);
+        shader.setInputShader("rampTexture",Looks.ramp(colors,s));
+        preview.invalidate();
+    }
+
+    private String hex(int color){return String.format(Locale.ROOT,"#%06X",color & 0xffffff);}
+
+    private void edit(int index){
+        int[] colors=Looks.selectedColors(prefs,prefs.getInt("paletteV2",0)).clone();
+        int value=colors[index];
+        int[] rgb={Color.red(value),Color.green(value),Color.blue(value)};
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24),dp(12),dp(24),0);
+        TextView sample=new TextView(this);
+        sample.setGravity(Gravity.CENTER);
+        box.addView(sample,-1,dp(52));
+        Runnable show=()->{
+            int c=Color.rgb(rgb[0],rgb[1],rgb[2]);
+            sample.setBackgroundColor(c);
+            sample.setTextColor(Color.luminance(c)>.18 ? Color.BLACK : Color.WHITE);
+            sample.setText(hex(c));
+        };
+        String[] channels={"紅","綠","藍"};
+        for(int i=0;i<3;i++){
+            final int channel=i;
+            TextView label=new TextView(this);
+            label.setText(channels[i]);
+            box.addView(label);
+            SeekBar bar=new SeekBar(this);
+            bar.setContentDescription(channels[i]);
+            bar.setMax(255);
+            bar.setProgress(rgb[i]);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar b,int n,boolean user){rgb[channel]=n;show.run();}
+                public void onStartTrackingTouch(SeekBar b){}
+                public void onStopTrackingTouch(SeekBar b){}
+            });
+            box.addView(bar,-1,dp(42));
+        }
+        show.run();
+        new MaterialAlertDialogBuilder(this).setTitle(slots[index]).setView(box)
+            .setNegativeButton("取消",null).setPositiveButton("套用",(dialog,which)->{
+                colors[index]=Color.rgb(rgb[0],rgb[1],rgb[2]);
+                SharedPreferences.Editor update=prefs.edit();
+                for(int i=0;i<colors.length;i++)update.putInt("customColor"+i,colors[i]);
+                update.putInt("paletteV2",Looks.names.length)
+                    .putInt("colorRevision",prefs.getInt("colorRevision",0)+1).apply();
+                refresh();
+            }).show();
     }
 }

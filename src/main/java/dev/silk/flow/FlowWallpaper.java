@@ -17,7 +17,7 @@ public class FlowWallpaper extends WallpaperService {
         boolean visible, surface;
         long previous, elapsed, intervalStart;
         int frames;
-        int style = -1, palette = -1;
+        int style = -1, palette = -1, revision = -1;
         final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
 
         Renderer() { Looks.migrate(prefs); paint.setShader(shader); }
@@ -51,11 +51,13 @@ public class FlowWallpaper extends WallpaperService {
             if (previous != 0) elapsed += now - previous;
             previous = now;
             int s = prefs.getInt("styleV2",0), p = prefs.getInt("paletteV2",0);
-            if (s != style || p != palette) {
+            int version = prefs.getInt("colorRevision",0);
+            if (s != style || p != palette || revision != version) {
+                revision = version;
                 style = s;
                 palette = p;
                 shader.setIntUniform("style",s);
-                shader.setInputShader("rampTexture",Looks.ramp(p,s));
+                shader.setInputShader("rampTexture",Looks.ramp(Looks.selectedColors(prefs,p),s));
             }
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
@@ -69,6 +71,7 @@ public class FlowWallpaper extends WallpaperService {
         }
     }
 }
+
 
 
 

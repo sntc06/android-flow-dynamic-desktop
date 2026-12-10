@@ -55,10 +55,17 @@ final class Looks {
 
     // Precompute the softened, mirrored colour ramp once per selection.
     // Cube-root LMS is linearly related to OKLab, so their weighted blends agree.
-    static BitmapShader ramp(int palette, int style) {
+    static int[] selectedColors(SharedPreferences prefs, int palette) {
+        if (palette >= 0 && palette < colors.length) return colors[palette];
+        int[] custom = colors[0].clone();
+        for (int i=0;i<custom.length;i++) custom[i]=prefs.getInt("customColor"+i,custom[i]);
+        return custom;
+    }
+
+    static BitmapShader ramp(int[] stopsRgb, int style) {
         double[][] stops = new double[6][3];
         for (int i=0;i<6;i++) {
-            int c=colors[palette][i];
+            int c=stopsRgb[i];
             double r=linear((c>>16)&255), g=linear((c>>8)&255), b=linear(c&255);
             stops[i][0]=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
             stops[i][1]=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
@@ -90,4 +97,5 @@ final class Looks {
         return shader;
     }
 }
+
 
