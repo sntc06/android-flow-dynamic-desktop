@@ -1,6 +1,10 @@
 package tw.idv.sntc06.silkflow;
 
 import android.app.WallpaperColors;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.*;
@@ -16,6 +20,14 @@ public class FlowWallpaper extends WallpaperService {
         final Paint paint = new Paint();
         final Runnable frame = this::draw;
         boolean visible, surface;
+        boolean powerSave, needsFirstFrame;
+        final PowerManager power = getSystemService(PowerManager.class);
+        final BroadcastReceiver powerChanges = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                powerSave = power.isPowerSaveMode();
+                schedule();
+            }
+        };
         long previous, elapsed, intervalStart;
         int frames;
         int style = -1, palette = -1, revision = -1;
@@ -27,6 +39,9 @@ public class FlowWallpaper extends WallpaperService {
             Looks.migrate(prefs);
             lastColors = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
             paint.setShader(shader);
+            registerReceiver(powerChanges, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                    Context.RECEIVER_NOT_EXPORTED);
+            powerSave = power.isPowerSaveMode();
         }
 
         @Override
@@ -44,12 +59,13 @@ public class FlowWallpaper extends WallpaperService {
             if (frames > 0) android.util.Log.i("SilkFlow", "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart) + " ms");
             frames = 0;
             previous = 0;
-            if (visible && surface) handler.post(frame);
+            if (visible && surface && (!powerSave || needsFirstFrame)) handler.post(frame);
         }
         public void onVisibilityChanged(boolean value) { visible = value; schedule(); }
         public void onSurfaceChanged(SurfaceHolder h,int format,int w,int height) {
             super.onSurfaceChanged(h,format,w,height);
             surface = true;
+            needsFirstFrame = true;
             schedule();
         }
         public void onSurfaceDestroyed(SurfaceHolder h) {
@@ -58,6 +74,7 @@ public class FlowWallpaper extends WallpaperService {
             super.onSurfaceDestroyed(h);
         }
         public void onDestroy() {
+            unregisterReceiver(powerChanges);
             visible = false;
             schedule();
             super.onDestroy();
@@ -90,7 +107,8 @@ public class FlowWallpaper extends WallpaperService {
                 canvas.drawPaint(paint);
             } finally { holder.unlockCanvasAndPost(canvas); }
             // Two 42 ms intervals and one 41 ms interval average 24 fps.
-            handler.postAtTime(frame, now + (frames % 3 == 0 ? 41 : 42));
+            needsFirstFrame = false;
+            if (!powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 41 : 42));
         }
     }
 }
