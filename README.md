@@ -18,7 +18,7 @@ Silk Flow 的靈感來自 [Backgrounds Supply 的 Wrapped 背景產生器](https
 2. 點選背景或五個漸層色中的任一色，在色相滑桿和選色面板調整顏色。對照原色與新色後按「套用」，即可儲存為自訂色盤。點「好手氣」則會重新抽選樣式和全部六個顏色，取代目前的自訂色盤。
 3. 點「預覽動態桌布」查看動畫，再透過 Android 的「設定桌布」套用。
 
-動畫以 **12 fps** 為目標，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
+動畫以 **24 fps** 為目標，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
 
 ## English
 
@@ -28,7 +28,7 @@ Inspired by the [Wrapped background generator](https://backgrounds.supply/tools/
 2. Tap the background or any of the five gradient colors. Choose a hue, drag across the panel to adjust saturation and brightness, then compare the original and new swatches before applying. **I'm Feeling Lucky** picks a random style and six new colors, replacing the current custom palette.
 3. Open the wallpaper preview to see the animation. Tap the system's **Set wallpaper** button to apply it.
 
-The animation targets **12 fps** and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
+The animation targets **24 fps** and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
 
 ## Build · 建置
 
