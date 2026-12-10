@@ -14,6 +14,7 @@ import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class Settings extends AppCompatActivity {
     private final String[] slots={"背景","色彩 1","色彩 2","色彩 3","色彩 4","色彩 5"};
@@ -78,6 +79,10 @@ public class Settings extends AppCompatActivity {
                 line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             }
         }
+        MaterialButton lucky=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        lucky.setText("好手氣 · I'm Feeling Lucky");
+        lucky.setOnClickListener(v->randomize());
+        body.addView(lucky);
         if(Intent.ACTION_MAIN.equals(getIntent().getAction())){
             MaterialButton apply=new MaterialButton(this);
             apply.setText("預覽動態桌布");
@@ -126,48 +131,111 @@ public class Settings extends AppCompatActivity {
 
     private String hex(int color){return String.format(Locale.ROOT,"#%06X",color & 0xffffff);}
 
+    private void randomize() {
+        ThreadLocalRandom random=ThreadLocalRandom.current();
+        int[] colors=new int[slots.length];
+        for(int i=0;i<colors.length;i++) {
+            colors[i]=Color.rgb(random.nextInt(256),random.nextInt(256),random.nextInt(256));
+        }
+        int style=random.nextInt(Looks.styles.length);
+        saveCustom(prefs.edit().putInt("styleV2",style),colors);
+    }
+
+    private void saveCustom(SharedPreferences.Editor update,int[] colors) {
+        for(int i=0;i<colors.length;i++) update.putInt("customColor"+i,colors[i]);
+        update.putInt("paletteV2",Looks.names.length)
+            .putInt("colorRevision",prefs.getInt("colorRevision",0)+1).apply();
+        refresh();
+    }
+
+    private void sample(TextView label,String name,int color) {
+        label.setGravity(Gravity.CENTER);
+        label.setBackgroundColor(color);
+        label.setTextColor(Color.luminance(color)>.18 ? Color.BLACK : Color.WHITE);
+        label.setText(name+"\n"+hex(color));
+    }
+
     private void edit(int index){
         int[] colors=Looks.selectedColors(prefs,prefs.getInt("paletteV2",0)).clone();
-        int value=colors[index];
-        int[] rgb={Color.red(value),Color.green(value),Color.blue(value)};
+        float[] hsv=new float[3];
+        Color.colorToHSV(colors[index],hsv);
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24),dp(12),dp(24),0);
-        TextView sample=new TextView(this);
-        sample.setGravity(Gravity.CENTER);
-        box.addView(sample,-1,dp(52));
-        Runnable show=()->{
-            int c=Color.rgb(rgb[0],rgb[1],rgb[2]);
-            sample.setBackgroundColor(c);
-            sample.setTextColor(Color.luminance(c)>.18 ? Color.BLACK : Color.WHITE);
-            sample.setText(hex(c));
-        };
-        String[] channels={"紅","綠","藍"};
-        for(int i=0;i<3;i++){
-            final int channel=i;
-            TextView label=new TextView(this);
-            label.setText(channels[i]);
-            box.addView(label);
-            SeekBar bar=new SeekBar(this);
-            bar.setContentDescription(channels[i]);
-            bar.setMax(255);
-            bar.setProgress(rgb[i]);
-            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                public void onProgressChanged(SeekBar b,int n,boolean user){rgb[channel]=n;show.run();}
-                public void onStartTrackingTouch(SeekBar b){}
-                public void onStopTrackingTouch(SeekBar b){}
-            });
-            box.addView(bar,-1,dp(42));
-        }
+        LinearLayout samples=new LinearLayout(this);
+        TextView original=new TextView(this), selected=new TextView(this);
+        samples.addView(original,new LinearLayout.LayoutParams(0,dp(50),1));
+        samples.addView(selected,new LinearLayout.LayoutParams(0,dp(50),1));
+        box.addView(samples);
+        sample(original,"原色",colors[index]);
+        Runnable show=()->sample(selected,"新色",Color.HSVToColor(hsv));
         show.run();
-        new MaterialAlertDialogBuilder(this).setTitle(slots[index]).setView(box)
+
+        View field=new View(this){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c){
+                int w=getWidth(),h=getHeight();
+                int hue=Color.HSVToColor(new float[]{hsv[0],1,1});
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                paint.setShader(new LinearGradient(0,0,w,0,Color.WHITE,hue,Shader.TileMode.CLAMP));
+                c.drawRect(0,0,w,h,paint);
+                paint.setShader(new LinearGradient(0,0,0,h,Color.TRANSPARENT,Color.BLACK,Shader.TileMode.CLAMP));
+                c.drawRect(0,0,w,h,paint);
+                paint.setShader(null);
+                paint.setStyle(Paint.Style.STROKE);
+                float x=w*hsv[1],y=h*(1-hsv[2]);
+                paint.setColor(Color.BLACK);
+                paint.setStrokeWidth(dp(4));
+                c.drawCircle(x,y,dp(7),paint);
+                paint.setColor(Color.WHITE);
+                paint.setStrokeWidth(dp(2));
+                c.drawCircle(x,y,dp(7),paint);
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e){
+                int action=e.getActionMasked();
+                if(action==MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
+                if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL)
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                if(action!=MotionEvent.ACTION_CANCEL){
+                    hsv[1]=Math.max(0,Math.min(1,e.getX()/getWidth()));
+                    hsv[2]=1-Math.max(0,Math.min(1,e.getY()/getHeight()));
+                    invalidate();
+                    show.run();
+                }
+                if(action==MotionEvent.ACTION_UP) performClick();
+                return true;
+            }
+            @Override public boolean performClick(){super.performClick();return true;}
+        };
+        field.setContentDescription("飽和度與明度");
+        LinearLayout.LayoutParams area=new LinearLayout.LayoutParams(-1,dp(156));
+        area.setMargins(0,dp(12),0,0);
+        box.addView(field,area);
+        SeekBar hue=new SeekBar(this);
+        hue.setContentDescription("色相");
+        hue.setMax(359);
+        hue.setProgress(Math.min(359,Math.round(hsv[0])));
+        GradientDrawable spectrum=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{Color.RED,Color.YELLOW,Color.GREEN,Color.CYAN,Color.BLUE,Color.MAGENTA,Color.RED});
+        spectrum.setCornerRadius(dp(6));
+        spectrum.setSize(dp(200),dp(12));
+        hue.setProgressDrawable(spectrum);
+        hue.setProgressTintList(null);
+        hue.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int n,boolean user){
+                hsv[0]=n; field.invalidate(); show.run();
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        box.addView(hue,-1,dp(48));
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(box);
+        new MaterialAlertDialogBuilder(this).setTitle(slots[index]).setView(scroll)
             .setNegativeButton("取消",null).setPositiveButton("套用",(dialog,which)->{
-                colors[index]=Color.rgb(rgb[0],rgb[1],rgb[2]);
-                SharedPreferences.Editor update=prefs.edit();
-                for(int i=0;i<colors.length;i++)update.putInt("customColor"+i,colors[i]);
-                update.putInt("paletteV2",Looks.names.length)
-                    .putInt("colorRevision",prefs.getInt("colorRevision",0)+1).apply();
-                refresh();
+                colors[index]=Color.HSVToColor(hsv);
+                saveCustom(prefs.edit(),colors);
             }).show();
     }
 }

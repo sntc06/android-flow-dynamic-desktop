@@ -89,8 +89,8 @@ public class FlowWallpaper extends WallpaperService {
                 shader.setFloatUniform("t",elapsed*.00018f);
                 canvas.drawPaint(paint);
             } finally { holder.unlockCanvasAndPost(canvas); }
-            // Two 42 ms intervals and one 41 ms interval average 24 fps.
-            handler.postAtTime(frame, now + (frames % 3 == 0 ? 41 : 42));
+            // Two 83 ms intervals and one 84 ms interval average 12 fps.
+            handler.postAtTime(frame, now + (frames % 3 == 0 ? 84 : 83));
         }
     }
 }
