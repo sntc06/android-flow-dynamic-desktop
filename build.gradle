@@ -1,9 +1,9 @@
 plugins { id 'com.android.application' version '8.9.3' }
 android {
-    namespace 'dev.silk.flow'
+    namespace 'tw.idv.sntc06.silkflow'
     compileSdk 36
     defaultConfig {
-        applicationId 'dev.silk.flow'
+        applicationId 'tw.idv.sntc06.silkflow'
         minSdk 33
         targetSdk 36
         versionCode 1
