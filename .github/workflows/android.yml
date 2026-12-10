@@ -71,3 +71,30 @@ jobs:
           name: SilkFlow-release-signed
           path: SilkFlow-release.apk
           if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SilkFlow-release-signed
+          path: signed
+      - name: Publish signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          apk=signed/SilkFlow-release.apk
+          if gh release view "$tag" >/dev/null 2>&1; then
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            if ! grep -Fxq 'SilkFlow-release.apk' <<< "$assets"; then
+              gh release upload "$tag" "$apk"
+            fi
+          else
+            gh release create "$tag" "$apk" --verify-tag --title "Silk Flow $tag" --generate-notes
+          fi

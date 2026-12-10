@@ -2,6 +2,8 @@
 
 # Silk Flow
 
+[下載最新版 APK · Download the latest APK](https://github.com/sntc06/android-flow-dynamic-desktop/releases/latest/download/SilkFlow-release.apk)
+
 給 Android 13 以上裝置的動態漸層桌布。A live gradient wallpaper for Android 13 and later.
 
 | 設定 · Settings | 系統預覽 · Wallpaper preview |
