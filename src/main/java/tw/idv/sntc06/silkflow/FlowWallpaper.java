@@ -79,6 +79,9 @@ public class FlowWallpaper extends WallpaperService {
             schedule();
             super.onDestroy();
         }
+        final Paint upscale = new Paint(Paint.FILTER_BITMAP_FLAG);
+        final Rect destination = new Rect();
+
         void draw() {
             if (!visible || !surface) return;
             long now = SystemClock.uptimeMillis();
@@ -102,13 +105,20 @@ public class FlowWallpaper extends WallpaperService {
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
             try {
-                shader.setFloatUniform("size",canvas.getWidth(),canvas.getHeight());
+                int width = Math.max(1, canvas.getWidth() / 2);
+                int height = Math.max(1, canvas.getHeight() / 2);
+                shader.setFloatUniform("size", width, height);
                 shader.setFloatUniform("t",elapsed * 0.00027f);
-                canvas.drawPaint(paint);
+                Picture picture = new Picture();
+                picture.beginRecording(width, height).drawPaint(paint);
+                picture.endRecording();
+                Bitmap frameBitmap = Bitmap.createBitmap(picture, width, height, Bitmap.Config.HARDWARE);
+                destination.set(0, 0, canvas.getWidth(), canvas.getHeight());
+                canvas.drawBitmap(frameBitmap, null, destination, upscale);
             } finally { holder.unlockCanvasAndPost(canvas); }
-            // Two 42 ms intervals and one 41 ms interval average 24 fps.
+            // Two 83 ms intervals and one 84 ms interval average 12 fps.
             needsFirstFrame = false;
-            if (!powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 41 : 42));
+            if (!powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 84 : 83));
         }
     }
 }
