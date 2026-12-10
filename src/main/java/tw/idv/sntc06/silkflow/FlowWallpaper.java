@@ -21,7 +21,13 @@ public class FlowWallpaper extends WallpaperService {
         int style = -1, palette = -1, revision = -1;
         final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
 
-        Renderer() { Looks.migrate(prefs); paint.setShader(shader); }
+        int[] lastColors;
+
+        Renderer() {
+            Looks.migrate(prefs);
+            lastColors = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
+            paint.setShader(shader);
+        }
 
         @Override
         public WallpaperColors onComputeColors() {
@@ -65,13 +71,16 @@ public class FlowWallpaper extends WallpaperService {
             int s = prefs.getInt("styleV2",0), p = prefs.getInt("paletteV2",0);
             int version = prefs.getInt("colorRevision",0);
             if (s != style || p != palette || revision != version) {
-                boolean colorsChanged = p != palette || revision != version;
+                int[] colors = Looks.selectedColors(prefs, p);
                 revision = version;
                 style = s;
                 palette = p;
                 shader.setIntUniform("style",s);
-                shader.setInputShader("rampTexture",Looks.ramp(Looks.selectedColors(prefs,p),s));
-                if (colorsChanged) notifyColorsChanged();
+                shader.setInputShader("rampTexture",Looks.ramp(colors,s));
+                if (!java.util.Arrays.equals(lastColors, colors)) {
+                    lastColors = colors.clone();
+                    notifyColorsChanged();
+                }
             }
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
