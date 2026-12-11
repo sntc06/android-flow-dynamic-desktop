@@ -24,6 +24,8 @@ public class Settings extends AppCompatActivity {
     private LinearLayout body;
     private View preview;
     private RuntimeShader shader;
+    private final Paint paint=new Paint();
+    private int shaderStyle=-1;
     private MaterialButton styles,palettes;
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
 
@@ -47,9 +49,6 @@ public class Settings extends AppCompatActivity {
         title.setText("Silk Flow");
         title.setTextSize(28);
         body.addView(title);
-        shader=Looks.shader(getResources());
-        Paint paint=new Paint();
-        paint.setShader(shader);
         preview=new View(this){
             @Override protected void onDraw(Canvas canvas){
                 shader.setFloatUniform("size",getWidth(),getHeight());
@@ -123,7 +122,11 @@ public class Settings extends AppCompatActivity {
             swatches[i].setIcon(dot);
             swatches[i].setContentDescription(slots[i]+" "+hex(colors[i]));
         }
-        shader.setIntUniform("style",s);
+        if(s!=shaderStyle){
+            shaderStyle=s;
+            shader=Looks.shader(getResources(),s);
+            paint.setShader(shader);
+        }
         shader.setFloatUniform("t",0f);
         shader.setInputShader("rampTexture",Looks.ramp(colors,s));
         preview.invalidate();

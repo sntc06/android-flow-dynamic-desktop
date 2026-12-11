@@ -22,7 +22,8 @@ public class FlowWallpaper extends WallpaperService {
 
     private final class Renderer extends Engine {
         final Handler handler = new Handler(Looper.getMainLooper());
-        final RuntimeShader shader = Looks.shader(getResources());
+        RuntimeShader shader;
+        int style = -1;
         final Paint paint = new Paint();
         final Runnable frame = this::draw;
         boolean visible, surface;
@@ -59,7 +60,6 @@ public class FlowWallpaper extends WallpaperService {
 
         Renderer() {
             Looks.migrate(prefs);
-            paint.setShader(shader);
             frameNode.setUseCompositingLayer(true, new Paint(Paint.FILTER_BITMAP_FLAG));
             frameNode.setPivotX(0);
             frameNode.setPivotY(0);
@@ -73,9 +73,13 @@ public class FlowWallpaper extends WallpaperService {
 
         /** Applies the saved style and palette to the shader. Returns true if the colors changed. */
         boolean updateLook() {
-            int style = prefs.getInt("styleV2", 0);
+            int nextStyle = prefs.getInt("styleV2", 0);
             int[] next = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
-            shader.setIntUniform("style", style);
+            if (nextStyle != style) {
+                style = nextStyle;
+                shader = Looks.shader(getResources(), style);
+                paint.setShader(shader);
+            }
             shader.setInputShader("rampTexture", Looks.ramp(next, style));
             boolean changed = colors != null && !java.util.Arrays.equals(colors, next);
             colors = next;

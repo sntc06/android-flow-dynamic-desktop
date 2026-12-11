@@ -29,10 +29,19 @@ final class Looks {
         {0xff121012, 0xff8E2C2C, 0xffE0503C, 0xff22C86A, 0xff3C7EEA, 0xff7FE3EE}
     };
 
-    static android.graphics.RuntimeShader shader(android.content.res.Resources resources) {
-        try (java.util.Scanner source = new java.util.Scanner(resources.openRawResource(R.raw.flow), "UTF-8")) {
-            return new android.graphics.RuntimeShader(source.useDelimiter("\\A").next());
+    private static String source;
+
+    /**
+     * Compiles the shader for one style. The style is a constant rather than a uniform,
+     * so the compiler drops the other styles' branches and the GPU needs fewer registers.
+     */
+    static android.graphics.RuntimeShader shader(android.content.res.Resources resources, int style) {
+        if (source == null) {
+            try (java.util.Scanner in = new java.util.Scanner(resources.openRawResource(R.raw.flow), "UTF-8")) {
+                source = in.useDelimiter("\\A").next();
+            }
         }
+        return new android.graphics.RuntimeShader("const int style=" + style + ";\n" + source);
     }
 
     static void migrate(SharedPreferences prefs) {
