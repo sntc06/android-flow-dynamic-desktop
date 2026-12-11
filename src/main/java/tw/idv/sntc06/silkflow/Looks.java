@@ -44,6 +44,21 @@ final class Looks {
         return new android.graphics.RuntimeShader("const int style=" + style + ";\n" + source);
     }
 
+    // Loop lengths the speed slider offers, slowest first. t runs 0..2π over one loop and
+    // the shader is periodic in it, so the phase wraps at 2π without a visible seam.
+    static final int[] LOOP_SECONDS = {64, 48, 40, 32, 24, 16, 12, 8};
+    static final int DEFAULT_LOOP_SECONDS = 32;
+    static final double TWO_PI = 2 * Math.PI;
+
+    static int loopSeconds(SharedPreferences prefs) {
+        return prefs.getInt("loopSeconds", DEFAULT_LOOP_SECONDS);
+    }
+
+    /** Advances an animation phase by elapsed milliseconds at the saved speed. */
+    static double advance(double phase, long elapsedMs, int loopSeconds) {
+        return (phase + elapsedMs * TWO_PI / (loopSeconds * 1000.0)) % TWO_PI;
+    }
+
     // The arrangement that every look started with, before Shuffle existed.
     static final float SEED_X = -1.64894136f, SEED_Y = -28.77328469f;
 

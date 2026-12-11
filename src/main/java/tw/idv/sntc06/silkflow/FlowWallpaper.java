@@ -13,10 +13,7 @@ import android.util.Log;
 import android.view.SurfaceHolder;
 
 public class FlowWallpaper extends WallpaperService {
-    // The animation loops every 32 s. t runs 0..2π over one loop and the shader is periodic
-    // in it, so wrapping t at 2π leaves no visible seam.
-    static final double TWO_PI = 2 * Math.PI, PHASE_PER_MS = TWO_PI / 32000;
-    static final double FPS = 12, THROTTLED_FPS = 6;
+    static final double FPS = 24, THROTTLED_FPS = 12;
     static final String TAG = "SilkFlow";
 
     public Engine onCreateEngine() { return new Renderer(); }
@@ -53,7 +50,7 @@ public class FlowWallpaper extends WallpaperService {
         };
         long previous, intervalStart, drawNanos;
         double phase, nextFrameAt;
-        int frames;
+        int frames, loopSeconds = Looks.DEFAULT_LOOP_SECONDS;
         // The shader runs into this half-size layer, which the GPU scales up to the surface.
         // HWUI keeps the layer between frames, so no buffer is allocated per frame.
         final RenderNode frameNode = new RenderNode("SilkFlowFrame");
@@ -83,6 +80,7 @@ public class FlowWallpaper extends WallpaperService {
             }
             shader.setInputShader("rampTexture", Looks.ramp(next, style));
             Looks.arrange(shader, prefs);
+            loopSeconds = Looks.loopSeconds(prefs);
             boolean changed = colors != null && !java.util.Arrays.equals(colors, next);
             colors = next;
             return changed;
@@ -140,7 +138,7 @@ public class FlowWallpaper extends WallpaperService {
             if (!surface) return;
             long now = SystemClock.uptimeMillis();
             if (frames++ == 0) intervalStart = now;
-            if (previous != 0) phase = (phase + (now - previous) * PHASE_PER_MS) % TWO_PI;
+            if (previous != 0) phase = Looks.advance(phase, now - previous, loopSeconds);
             previous = now;
             long start = System.nanoTime();
             SurfaceHolder holder = getSurfaceHolder();
@@ -162,7 +160,7 @@ public class FlowWallpaper extends WallpaperService {
             drawNanos += System.nanoTime() - start;
             needsFirstFrame = false;
             if (visible && !powerSave) {
-                // Accumulate fractional intervals so 12 fps averages 83.3 ms without drift.
+                // Accumulate fractional intervals so 24 fps averages 41.7 ms without drift.
                 double interval = 1000 / (hot ? THROTTLED_FPS : FPS);
                 nextFrameAt = nextFrameAt == 0 || nextFrameAt < now ? now + interval : nextFrameAt + interval;
                 handler.postAtTime(frame, (long) nextFrameAt);

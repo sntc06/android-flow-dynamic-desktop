@@ -29,6 +29,10 @@ public class Settings extends Activity {
     private RuntimeShader shader;
     private final Paint paint=new Paint();
     private int shaderStyle=-1;
+    // The preview animates like the wallpaper while Settings is in the foreground.
+    private boolean animating;
+    private long previewLast;
+    private double previewPhase;
     private Button styles,palettes;
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
 
@@ -54,8 +58,14 @@ public class Settings extends Activity {
         body.addView(title);
         preview=new View(this){
             @Override protected void onDraw(Canvas canvas){
+                long now=android.os.SystemClock.uptimeMillis();
+                if(previewLast!=0) previewPhase=Looks.advance(previewPhase,now-previewLast,Looks.loopSeconds(prefs));
+                previewLast=now;
                 shader.setFloatUniform("size",getWidth(),getHeight());
+                shader.setFloatUniform("t",(float)previewPhase);
                 canvas.drawPaint(paint);
+                // 24 fps, the same rate as the wallpaper.
+                if(animating) postInvalidateDelayed(42);
             }
         };
         preview.setContentDescription("桌布預覽");
@@ -77,6 +87,7 @@ public class Settings extends Activity {
                 line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             }
         }
+        speedControl();
         Button shuffle=button(false);
         shuffle.setText("換個排列 · Shuffle");
         shuffle.setOnClickListener(v->{
@@ -123,6 +134,58 @@ public class Settings extends Activity {
         return b;
     }
 
+    @Override protected void onResume(){
+        super.onResume();
+        // Battery saver keeps the preview still, as it does the wallpaper.
+        animating=!getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+        previewLast=0;
+        preview.invalidate();
+    }
+
+    @Override protected void onPause(){
+        animating=false;
+        super.onPause();
+    }
+
+    /** A labelled slider that sets how long one animation loop takes. */
+    private void speedControl(){
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4),dp(8),dp(4),0);
+        TextView label=new TextView(this), value=new TextView(this);
+        label.setText("速度 · Speed");
+        for(TextView v:new TextView[]{label,value}){
+            v.setTextSize(14);
+            v.setTextColor(getColor(R.color.on_surface_variant));
+        }
+        label.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(value);
+        body.addView(row);
+        SeekBar speed=new SeekBar(this);
+        speed.setContentDescription("動畫速度");
+        speed.setMax(Looks.LOOP_SECONDS.length-1);
+        int current=Looks.loopSeconds(prefs), index=0;
+        for(int i=0;i<Looks.LOOP_SECONDS.length;i++) if(Looks.LOOP_SECONDS[i]==current) index=i;
+        ColorStateList primary=ColorStateList.valueOf(getColor(R.color.primary));
+        speed.setThumbTintList(primary);
+        speed.setProgressTintList(primary);
+        speed.setProgressBackgroundTintList(ColorStateList.valueOf(getColor(R.color.outline_variant)));
+        speed.setTickMarkTintList(ColorStateList.valueOf(getColor(R.color.on_surface_variant)));
+        speed.setProgress(index);
+        Runnable show=()->{int s=Looks.LOOP_SECONDS[speed.getProgress()]; value.setText("每 "+s+" 秒循環 · "+s+" s loop");};
+        show.run();
+        speed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int n,boolean user){
+                show.run();
+                if(user) prefs.edit().putInt("loopSeconds",Looks.LOOP_SECONDS[n]).apply();
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        body.addView(speed,-1,dp(48));
+    }
+
     private Button selector(String label,String[] names,String key){
         Button b=button(false);
         b.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label)
@@ -163,7 +226,6 @@ public class Settings extends Activity {
             shader=Looks.shader(getResources(),s);
             paint.setShader(shader);
         }
-        shader.setFloatUniform("t",0f);
         shader.setInputShader("rampTexture",Looks.ramp(colors,s));
         Looks.arrange(shader,prefs);
         preview.invalidate();
