@@ -6,8 +6,8 @@ android {
         applicationId 'tw.idv.sntc06.silkflow'
         minSdk 33
         targetSdk 36
-        versionCode 5
-        versionName '0.5'
+        versionCode 6
+        versionName '0.6'
     }
 }
 dependencies { implementation 'com.google.android.material:material:1.14.0' }

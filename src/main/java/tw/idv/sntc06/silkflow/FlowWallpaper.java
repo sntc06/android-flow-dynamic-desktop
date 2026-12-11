@@ -9,11 +9,14 @@ import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.*;
 import android.service.wallpaper.WallpaperService;
+import android.util.Log;
 import android.view.SurfaceHolder;
 
 public class FlowWallpaper extends WallpaperService {
     // The shader only uses cos(t) and sin(t), so the phase wraps at 2π without a visible seam.
     static final double PHASE_PER_MS = 0.00027, TWO_PI = 2 * Math.PI;
+    static final double FPS = 12, THROTTLED_FPS = 6;
+    static final String TAG = "SilkFlow";
 
     public Engine onCreateEngine() { return new Renderer(); }
 
@@ -23,8 +26,11 @@ public class FlowWallpaper extends WallpaperService {
         final Paint paint = new Paint();
         final Runnable frame = this::draw;
         boolean visible, surface;
-        boolean powerSave, needsFirstFrame;
+        boolean powerSave, needsFirstFrame, hot;
         final PowerManager power = getSystemService(PowerManager.class);
+        // Halve the frame rate while the device is thermally throttled.
+        final PowerManager.OnThermalStatusChangedListener thermalChanges =
+                status -> hot = status >= PowerManager.THERMAL_STATUS_MODERATE;
         final BroadcastReceiver powerChanges = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 powerSave = power.isPowerSaveMode();
@@ -43,19 +49,26 @@ public class FlowWallpaper extends WallpaperService {
             handler.removeCallbacks(applyLook);
             handler.post(applyLook);
         };
-        long previous, intervalStart;
-        double phase;
+        long previous, intervalStart, drawNanos;
+        double phase, nextFrameAt;
         int frames;
+        // The shader runs into this half-size layer, which the GPU scales up to the surface.
+        // HWUI keeps the layer between frames, so no buffer is allocated per frame.
+        final RenderNode frameNode = new RenderNode("SilkFlowFrame");
         int[] colors;
 
         Renderer() {
             Looks.migrate(prefs);
             paint.setShader(shader);
+            frameNode.setUseCompositingLayer(true, new Paint(Paint.FILTER_BITMAP_FLAG));
+            frameNode.setPivotX(0);
+            frameNode.setPivotY(0);
             updateLook();
             prefs.registerOnSharedPreferenceChangeListener(lookChanges);
             registerReceiver(powerChanges, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
                     Context.RECEIVER_NOT_EXPORTED);
             powerSave = power.isPowerSaveMode();
+            power.addThermalStatusListener(getMainExecutor(), thermalChanges);
         }
 
         /** Applies the saved style and palette to the shader. Returns true if the colors changed. */
@@ -80,9 +93,14 @@ public class FlowWallpaper extends WallpaperService {
         }
         void schedule() {
             handler.removeCallbacks(frame);
-            if (frames > 0) android.util.Log.i("SilkFlow", "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart) + " ms");
+            if (frames > 0 && Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart)
+                        + " ms, main thread " + String.format(java.util.Locale.ROOT, "%.2f", drawNanos / 1e6 / frames) + " ms/frame");
+            }
             frames = 0;
+            drawNanos = 0;
             previous = 0;
+            nextFrameAt = 0;
             if (visible && surface && (!powerSave || needsFirstFrame)) handler.post(frame);
         }
         public void onVisibilityChanged(boolean value) { visible = value; schedule(); }
@@ -107,36 +125,42 @@ public class FlowWallpaper extends WallpaperService {
             prefs.unregisterOnSharedPreferenceChangeListener(lookChanges);
             handler.removeCallbacks(applyLook);
             unregisterReceiver(powerChanges);
+            power.removeThermalStatusListener(thermalChanges);
             visible = false;
             schedule();
             super.onDestroy();
         }
-        final Paint upscale = new Paint(Paint.FILTER_BITMAP_FLAG);
-        final Rect destination = new Rect();
-
         void draw() {
             if (!surface) return;
             long now = SystemClock.uptimeMillis();
             if (frames++ == 0) intervalStart = now;
             if (previous != 0) phase = (phase + (now - previous) * PHASE_PER_MS) % TWO_PI;
             previous = now;
+            long start = System.nanoTime();
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
             try {
-                int width = Math.max(1, canvas.getWidth() / 2);
-                int height = Math.max(1, canvas.getHeight() / 2);
+                int fullWidth = canvas.getWidth(), fullHeight = canvas.getHeight();
+                int width = Math.max(1, fullWidth / 2), height = Math.max(1, fullHeight / 2);
+                if (frameNode.getWidth() != width || frameNode.getHeight() != height) {
+                    frameNode.setPosition(0, 0, width, height);
+                    frameNode.setScaleX((float) fullWidth / width);
+                    frameNode.setScaleY((float) fullHeight / height);
+                }
                 shader.setFloatUniform("size", width, height);
                 shader.setFloatUniform("t", (float) phase);
-                Picture picture = new Picture();
-                picture.beginRecording(width, height).drawPaint(paint);
-                picture.endRecording();
-                Bitmap frameBitmap = Bitmap.createBitmap(picture, width, height, Bitmap.Config.HARDWARE);
-                destination.set(0, 0, canvas.getWidth(), canvas.getHeight());
-                canvas.drawBitmap(frameBitmap, null, destination, upscale);
+                frameNode.beginRecording(width, height).drawPaint(paint);
+                frameNode.endRecording();
+                canvas.drawRenderNode(frameNode);
             } finally { holder.unlockCanvasAndPost(canvas); }
+            drawNanos += System.nanoTime() - start;
             needsFirstFrame = false;
-            // Two 83 ms intervals and one 84 ms interval average 12 fps.
-            if (visible && !powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 84 : 83));
+            if (visible && !powerSave) {
+                // Accumulate fractional intervals so 12 fps averages 83.3 ms without drift.
+                double interval = 1000 / (hot ? THROTTLED_FPS : FPS);
+                nextFrameAt = nextFrameAt == 0 || nextFrameAt < now ? now + interval : nextFrameAt + interval;
+                handler.postAtTime(frame, (long) nextFrameAt);
+            }
         }
     }
 }
