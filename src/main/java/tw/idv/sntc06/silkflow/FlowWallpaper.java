@@ -12,6 +12,9 @@ import android.service.wallpaper.WallpaperService;
 import android.view.SurfaceHolder;
 
 public class FlowWallpaper extends WallpaperService {
+    // The shader only uses cos(t) and sin(t), so the phase wraps at 2π without a visible seam.
+    static final double PHASE_PER_MS = 0.00027, TWO_PI = 2 * Math.PI;
+
     public Engine onCreateEngine() { return new Renderer(); }
 
     private final class Renderer extends Engine {
@@ -28,25 +31,46 @@ public class FlowWallpaper extends WallpaperService {
                 schedule();
             }
         };
-        long previous, elapsed, intervalStart;
-        int frames;
-        int style = -1, palette = -1, revision = -1;
         final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
-
-        int[] lastColors;
+        // One save writes several keys, so coalesce the callbacks into one update.
+        final Runnable applyLook = () -> {
+            if (updateLook()) notifyColorsChanged();
+            needsFirstFrame = true;
+            schedule();
+        };
+        // SharedPreferences keeps listeners weakly, so this field holds the strong reference.
+        final SharedPreferences.OnSharedPreferenceChangeListener lookChanges = (p, key) -> {
+            handler.removeCallbacks(applyLook);
+            handler.post(applyLook);
+        };
+        long previous, intervalStart;
+        double phase;
+        int frames;
+        int[] colors;
 
         Renderer() {
             Looks.migrate(prefs);
-            lastColors = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
             paint.setShader(shader);
+            updateLook();
+            prefs.registerOnSharedPreferenceChangeListener(lookChanges);
             registerReceiver(powerChanges, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
                     Context.RECEIVER_NOT_EXPORTED);
             powerSave = power.isPowerSaveMode();
         }
 
+        /** Applies the saved style and palette to the shader. Returns true if the colors changed. */
+        boolean updateLook() {
+            int style = prefs.getInt("styleV2", 0);
+            int[] next = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
+            shader.setIntUniform("style", style);
+            shader.setInputShader("rampTexture", Looks.ramp(next, style));
+            boolean changed = colors != null && !java.util.Arrays.equals(colors, next);
+            colors = next;
+            return changed;
+        }
+
         @Override
         public WallpaperColors onComputeColors() {
-            int[] colors = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0));
             Bitmap swatches = Bitmap.createBitmap(colors, colors.length, 1, Bitmap.Config.ARGB_8888);
             try {
                 return WallpaperColors.fromBitmap(swatches);
@@ -68,12 +92,20 @@ public class FlowWallpaper extends WallpaperService {
             needsFirstFrame = true;
             schedule();
         }
+        @Override public void onSurfaceRedrawNeeded(SurfaceHolder h) {
+            // The system waits for this frame, so draw it now instead of posting it.
+            needsFirstFrame = true;
+            handler.removeCallbacks(frame);
+            draw();
+        }
         public void onSurfaceDestroyed(SurfaceHolder h) {
             surface = false;
             schedule();
             super.onSurfaceDestroyed(h);
         }
         public void onDestroy() {
+            prefs.unregisterOnSharedPreferenceChangeListener(lookChanges);
+            handler.removeCallbacks(applyLook);
             unregisterReceiver(powerChanges);
             visible = false;
             schedule();
@@ -83,32 +115,18 @@ public class FlowWallpaper extends WallpaperService {
         final Rect destination = new Rect();
 
         void draw() {
-            if (!visible || !surface) return;
+            if (!surface) return;
             long now = SystemClock.uptimeMillis();
             if (frames++ == 0) intervalStart = now;
-            if (previous != 0) elapsed += now - previous;
+            if (previous != 0) phase = (phase + (now - previous) * PHASE_PER_MS) % TWO_PI;
             previous = now;
-            int s = prefs.getInt("styleV2",0), p = prefs.getInt("paletteV2",0);
-            int version = prefs.getInt("colorRevision",0);
-            if (s != style || p != palette || revision != version) {
-                int[] colors = Looks.selectedColors(prefs, p);
-                revision = version;
-                style = s;
-                palette = p;
-                shader.setIntUniform("style",s);
-                shader.setInputShader("rampTexture",Looks.ramp(colors,s));
-                if (!java.util.Arrays.equals(lastColors, colors)) {
-                    lastColors = colors.clone();
-                    notifyColorsChanged();
-                }
-            }
             SurfaceHolder holder = getSurfaceHolder();
             Canvas canvas = holder.lockHardwareCanvas();
             try {
                 int width = Math.max(1, canvas.getWidth() / 2);
                 int height = Math.max(1, canvas.getHeight() / 2);
                 shader.setFloatUniform("size", width, height);
-                shader.setFloatUniform("t",elapsed * 0.00027f);
+                shader.setFloatUniform("t", (float) phase);
                 Picture picture = new Picture();
                 picture.beginRecording(width, height).drawPaint(paint);
                 picture.endRecording();
@@ -116,13 +134,9 @@ public class FlowWallpaper extends WallpaperService {
                 destination.set(0, 0, canvas.getWidth(), canvas.getHeight());
                 canvas.drawBitmap(frameBitmap, null, destination, upscale);
             } finally { holder.unlockCanvasAndPost(canvas); }
-            // Two 83 ms intervals and one 84 ms interval average 12 fps.
             needsFirstFrame = false;
-            if (!powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 84 : 83));
+            // Two 83 ms intervals and one 84 ms interval average 12 fps.
+            if (visible && !powerSave) handler.postAtTime(frame, now + (frames % 3 == 0 ? 84 : 83));
         }
     }
 }
-
-
-
-
