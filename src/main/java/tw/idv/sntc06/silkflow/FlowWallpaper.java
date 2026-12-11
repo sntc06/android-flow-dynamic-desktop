@@ -10,10 +10,13 @@ import android.graphics.*;
 import android.os.*;
 import android.service.wallpaper.WallpaperService;
 import android.util.Log;
+import android.hardware.display.DisplayManager;
+import android.view.Choreographer;
+import android.view.Display;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 
 public class FlowWallpaper extends WallpaperService {
-    static final double FPS = 24, THROTTLED_FPS = 12;
     static final String TAG = "SilkFlow";
 
     public Engine onCreateEngine() { return new Renderer(); }
@@ -23,7 +26,14 @@ public class FlowWallpaper extends WallpaperService {
         RuntimeShader shader;
         int style = -1;
         final Paint paint = new Paint();
-        final Runnable frame = this::draw;
+        // Frames run on vsync callbacks, so each one lands exactly on a display refresh.
+        final Choreographer choreographer = Choreographer.getInstance();
+        final Choreographer.FrameCallback frame = vsyncNanos -> {
+            frameNanos = vsyncNanos;
+            draw();
+        };
+        final DisplayManager displays = getSystemService(DisplayManager.class);
+        float votedFps;
         boolean visible, surface;
         boolean powerSave, needsFirstFrame, hot;
         final PowerManager power = getSystemService(PowerManager.class);
@@ -48,8 +58,8 @@ public class FlowWallpaper extends WallpaperService {
             handler.removeCallbacks(applyLook);
             handler.post(applyLook);
         };
-        long previous, intervalStart, drawNanos;
-        double phase, nextFrameAt;
+        long previous, intervalStart, drawNanos, frameNanos, shortestNanos, longestNanos;
+        double phase;
         int frames, loopSeconds = Looks.DEFAULT_LOOP_SECONDS;
         // The shader runs into this half-size layer, which the GPU scales up to the surface.
         // HWUI keeps the layer between frames, so no buffer is allocated per frame.
@@ -96,28 +106,39 @@ public class FlowWallpaper extends WallpaperService {
             }
         }
         void schedule() {
-            handler.removeCallbacks(frame);
+            choreographer.removeFrameCallback(frame);
             if (frames > 0 && Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "Rendered " + frames + " frames in " + (SystemClock.uptimeMillis() - intervalStart)
-                        + " ms, main thread " + String.format(java.util.Locale.ROOT, "%.2f", drawNanos / 1e6 / frames) + " ms/frame");
+                Log.d(TAG, String.format(java.util.Locale.ROOT,
+                        "Rendered %d frames in %d ms at %.0f Hz, interval %.1f-%.1f ms, main thread %.2f ms/frame",
+                        frames, SystemClock.uptimeMillis() - intervalStart, refreshHz(),
+                        shortestNanos / 1e6, longestNanos / 1e6, drawNanos / 1e6 / frames));
             }
             frames = 0;
             drawNanos = 0;
             previous = 0;
-            nextFrameAt = 0;
-            if (visible && surface && (!powerSave || needsFirstFrame)) handler.post(frame);
+            shortestNanos = Long.MAX_VALUE;
+            longestNanos = 0;
+            if (visible && surface && (!powerSave || needsFirstFrame)) choreographer.postFrameCallback(frame);
+        }
+
+        float refreshHz() {
+            Context display = getDisplayContext();
+            Display d = display != null ? display.getDisplay() : displays.getDisplay(Display.DEFAULT_DISPLAY);
+            return d != null ? d.getRefreshRate() : 60;
         }
         public void onVisibilityChanged(boolean value) { visible = value; schedule(); }
         public void onSurfaceChanged(SurfaceHolder h,int format,int w,int height) {
             super.onSurfaceChanged(h,format,w,height);
             surface = true;
             needsFirstFrame = true;
+            votedFps = 0;
             schedule();
         }
         @Override public void onSurfaceRedrawNeeded(SurfaceHolder h) {
             // The system waits for this frame, so draw it now instead of posting it.
             needsFirstFrame = true;
-            handler.removeCallbacks(frame);
+            choreographer.removeFrameCallback(frame);
+            frameNanos = System.nanoTime();
             draw();
         }
         public void onSurfaceDestroyed(SurfaceHolder h) {
@@ -136,9 +157,14 @@ public class FlowWallpaper extends WallpaperService {
         }
         void draw() {
             if (!surface) return;
-            long now = SystemClock.uptimeMillis();
-            if (frames++ == 0) intervalStart = now;
-            if (previous != 0) phase = Looks.advance(phase, now - previous, loopSeconds);
+            long now = frameNanos;
+            if (frames++ == 0) intervalStart = SystemClock.uptimeMillis();
+            if (previous != 0) {
+                long gap = now - previous;
+                shortestNanos = Math.min(shortestNanos, gap);
+                longestNanos = Math.max(longestNanos, gap);
+                phase = Looks.advance(phase, gap / 1e6, loopSeconds);
+            }
             previous = now;
             long start = System.nanoTime();
             SurfaceHolder holder = getSurfaceHolder();
@@ -160,10 +186,26 @@ public class FlowWallpaper extends WallpaperService {
             drawNanos += System.nanoTime() - start;
             needsFirstFrame = false;
             if (visible && !powerSave) {
-                // Accumulate fractional intervals so 24 fps averages 41.7 ms without drift.
-                double interval = 1000 / (hot ? THROTTLED_FPS : FPS);
-                nextFrameAt = nextFrameAt == 0 || nextFrameAt < now ? now + interval : nextFrameAt + interval;
-                handler.postAtTime(frame, (long) nextFrameAt);
+                float refresh = refreshHz();
+                double interval = Looks.frameIntervalMs(loopSeconds, refresh, hot);
+                // Vote the wanted rate, not the fitted one: a panel idling at a low refresh
+                // rate would otherwise get a vote that keeps it there.
+                voteFrameRate(holder, (float) Looks.targetFps(loopSeconds, hot));
+                // Ask for the vsync callback half a refresh early; Choreographer then runs it
+                // on the vsync that is a whole number of refreshes after this frame.
+                double due = (now - System.nanoTime()) / 1e6 + interval - 500 / refresh;
+                choreographer.postFrameCallbackDelayed(frame, Math.max(0, Math.round(due)));
+            }
+        }
+
+        /** Tells the compositor our content rate, so a variable-rate display can pick a match. */
+        void voteFrameRate(SurfaceHolder holder, float fps) {
+            if (Math.abs(fps - votedFps) < .01) return;
+            try {
+                holder.getSurface().setFrameRate(fps, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                votedFps = fps;
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                Log.w(TAG, "Could not set the frame rate", e);
             }
         }
     }

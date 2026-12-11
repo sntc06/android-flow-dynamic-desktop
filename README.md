@@ -18,7 +18,7 @@ Silk Flow 的靈感來自 [Backgrounds Supply 的 Wrapped 背景產生器](https
 2. 點選背景或五個漸層色中的任一色，在色相滑桿和選色面板調整顏色。對照原色與新色後按「套用」，即可儲存為自訂色盤。拖動「速度」滑桿可選擇 8 到 64 秒的循環長度，上方預覽會即時播放動畫。點「換個排列」會在同一個樣式內重新安排圖形的位置與紋理；點「好手氣」則會重新抽選樣式和全部六個顏色，取代目前的自訂色盤。
 3. 點「預覽動態桌布」查看動畫，再透過 Android 的「設定桌布」套用。
 
-色帶每 32 秒無縫循環一次，並朝圖形中心移動。動畫以桌布寬高各半的解析度繪製，再放大至全螢幕，目標為 **24 fps**，裝置過熱時降為 12 fps，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
+色帶每 32 秒無縫循環一次，並朝圖形中心移動。動畫以桌布寬高各半的解析度繪製，再放大至全螢幕，幀率隨速度調整：8 秒循環約 24 fps，32 秒以上為 6 fps，並對齊螢幕的 60、90 或 120 Hz 更新率；裝置過熱時幀率減半，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
 
 ## English
 
@@ -28,7 +28,7 @@ Inspired by the [Wrapped background generator](https://backgrounds.supply/tools/
 2. Tap the background or any of the five gradient colors. Choose a hue, drag across the panel to adjust saturation and brightness, then compare the original and new swatches before applying. Drag **Speed** to pick a loop length from 8 to 64 seconds; the preview above plays the animation. **Shuffle** rearranges the shapes within the current style, and **I'm Feeling Lucky** picks a random style and six new colors, replacing the current custom palette.
 3. Open the wallpaper preview to see the animation. Tap the system's **Set wallpaper** button to apply it.
 
-The bands flow toward each shape's core and loop seamlessly every 32 seconds. The animation renders at half the wallpaper width and height, scales to fill the screen, targets **24 fps** (12 fps while the device is thermally throttled), and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
+The bands flow toward each shape's core and loop seamlessly every 32 seconds. The animation renders at half the wallpaper width and height, scales to fill the screen, runs at a frame rate that follows the speed, from about 24 fps for an 8 second loop down to 6 fps for 32 seconds or longer, fitted to the 60, 90 or 120 Hz display; it halves while the device is thermally throttled, and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
 
 ## Build · 建置
 

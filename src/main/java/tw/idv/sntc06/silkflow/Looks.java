@@ -54,8 +54,32 @@ final class Looks {
         return prefs.getInt("loopSeconds", DEFAULT_LOOP_SECONDS);
     }
 
+    // Frames per loop. Bands move by the same amount each frame at every speed, so a slower
+    // loop needs fewer frames: 8 s -> 24 fps, 16 s -> 12 fps, 32 s -> 6 fps.
+    static final double FRAMES_PER_LOOP = 192, MIN_FPS = 6, MAX_FPS = 24;
+
+    /**
+     * Milliseconds between frames for a loop length on a display refreshing at refreshHz.
+     * The interval is a whole number of vsyncs, so every frame stays on screen equally long
+     * at 60, 90 and 120 Hz. Thermal throttling halves the rate.
+     */
+    static double frameIntervalMs(int loopSeconds, float refreshHz, boolean throttled) {
+        double refresh = refreshHz >= 1 ? refreshHz : 60;
+        double target = targetFps(loopSeconds, throttled);
+        int vsyncs = Math.max(1, (int) Math.round(refresh / target));
+        while (refresh / vsyncs > MAX_FPS + .01) vsyncs++;
+        while (vsyncs > 1 && refresh / vsyncs < MIN_FPS - .01) vsyncs--;
+        return vsyncs * 1000 / refresh;
+    }
+
+    /** The content frame rate before it is fitted to the display's refresh rate. */
+    static double targetFps(int loopSeconds, boolean throttled) {
+        double target = FRAMES_PER_LOOP / loopSeconds / (throttled ? 2 : 1);
+        return Math.max(MIN_FPS, Math.min(MAX_FPS, target));
+    }
+
     /** Advances an animation phase by elapsed milliseconds at the saved speed. */
-    static double advance(double phase, long elapsedMs, int loopSeconds) {
+    static double advance(double phase, double elapsedMs, int loopSeconds) {
         return (phase + elapsedMs * TWO_PI / (loopSeconds * 1000.0)) % TWO_PI;
     }
 

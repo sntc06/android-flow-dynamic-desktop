@@ -64,8 +64,12 @@ public class Settings extends Activity {
                 shader.setFloatUniform("size",getWidth(),getHeight());
                 shader.setFloatUniform("t",(float)previewPhase);
                 canvas.drawPaint(paint);
-                // 24 fps, the same rate as the wallpaper.
-                if(animating) postInvalidateDelayed(42);
+                // The same frame rate rule as the wallpaper; invalidation lands on a vsync.
+                if(animating){
+                    float refresh=getDisplay()!=null ? getDisplay().getRefreshRate() : 60;
+                    double interval=Looks.frameIntervalMs(Looks.loopSeconds(prefs),refresh,false);
+                    postInvalidateDelayed(Math.max(0,Math.round(interval-500/refresh)));
+                }
             }
         };
         preview.setContentDescription("桌布預覽");
