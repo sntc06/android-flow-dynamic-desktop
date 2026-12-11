@@ -6,8 +6,19 @@ android {
         applicationId 'tw.idv.sntc06.silkflow'
         minSdk 33
         targetSdk 36
-        versionCode 7
-        versionName '0.7'
+        versionCode 8
+        versionName '0.8'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 }
 dependencies { implementation 'com.google.android.material:material:1.14.0' }

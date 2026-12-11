@@ -20,15 +20,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # Uses the Gradle version pinned by the wrapper and validates the wrapper JAR.
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Build APKs
-        run: gradle --no-daemon assembleDebug assembleRelease
+      - name: Build APKs and run lint
+        run: ./gradlew --no-daemon assembleDebug assembleRelease lint
       - uses: actions/upload-artifact@v4
         with:
           name: SilkFlow-debug
           path: build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SilkFlow-release-unsigned
+          path: build/outputs/apk/release/*-unsigned.apk
           if-no-files-found: error
 
   sign:
@@ -37,16 +41,15 @@ jobs:
     runs-on: ubuntu-latest
     environment: release-signing
     steps:
-      - uses: actions/checkout@v4
+      # Sign the APK the build job produced instead of building it a second time.
+      - uses: actions/download-artifact@v4
+        with:
+          name: SilkFlow-release-unsigned
+          path: unsigned
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-      - name: Build release APK
-        run: gradle --no-daemon assembleRelease
       - name: Sign and verify release APK
         shell: bash
         env:
@@ -60,10 +63,11 @@ jobs:
           key="$(mktemp)"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          tools=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)
+          signer="$ANDROID_HOME/build-tools/$tools/apksigner"
           "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out SilkFlow-release.apk build/outputs/apk/release/*-unsigned.apk
+            --out SilkFlow-release.apk unsigned/*-unsigned.apk
           cert=$("$signer" verify --print-certs SilkFlow-release.apk)
           grep -Fxi 'Signer #1 certificate SHA-256 digest: 27cf6bbfa57efc62d0e1712c1636d7566d06cb2341756be63f758bd78d7bb1cd' <<< "$cert"
       - uses: actions/upload-artifact@v4

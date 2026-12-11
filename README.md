@@ -18,7 +18,7 @@ Silk Flow 的靈感來自 [Backgrounds Supply 的 Wrapped 背景產生器](https
 2. 點選背景或五個漸層色中的任一色，在色相滑桿和選色面板調整顏色。對照原色與新色後按「套用」，即可儲存為自訂色盤。點「好手氣」則會重新抽選樣式和全部六個顏色，取代目前的自訂色盤。
 3. 點「預覽動態桌布」查看動畫，再透過 Android 的「設定桌布」套用。
 
-動畫以桌布寬高各半的解析度繪製，再放大至全螢幕，目標為 **12 fps**，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
+動畫以桌布寬高各半的解析度繪製，再放大至全螢幕，目標為 **12 fps**，裝置過熱時降為 6 fps，桌布不可見時會暫停繪製。Silk Flow 會提供桌布顏色給 Android，支援桌布動態配色的系統可用它產生主題色。
 
 ## English
 
@@ -28,14 +28,14 @@ Inspired by the [Wrapped background generator](https://backgrounds.supply/tools/
 2. Tap the background or any of the five gradient colors. Choose a hue, drag across the panel to adjust saturation and brightness, then compare the original and new swatches before applying. **I'm Feeling Lucky** picks a random style and six new colors, replacing the current custom palette.
 3. Open the wallpaper preview to see the animation. Tap the system's **Set wallpaper** button to apply it.
 
-The animation renders at half the wallpaper width and height, scales to fill the screen, targets **12 fps**, and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
+The animation renders at half the wallpaper width and height, scales to fill the screen, targets **12 fps** (6 fps while the device is thermally throttled), and pauses rendering when hidden. Silk Flow reports its wallpaper colors to Android so compatible devices can use them for dynamic system theming.
 
 ## Build · 建置
 
-Use JDK 17, Android SDK Platform 36 and Gradle 8.11.1 (the CI configuration). Run this command from the repository root to build a debug APK:
+Use JDK 17 or later and Android SDK Platform 36. The Gradle wrapper pins the Gradle version that CI uses. Run this command from the repository root to build a debug APK:
 
 ```sh
-gradle assembleDebug
+./gradlew assembleDebug
 ```
 
 APK output: `build/outputs/apk/debug/SilkFlow-debug.apk`. License: [MIT](LICENSE).
