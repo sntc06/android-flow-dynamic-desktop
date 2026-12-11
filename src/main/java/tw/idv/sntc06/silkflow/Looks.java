@@ -54,9 +54,10 @@ final class Looks {
         return prefs.getInt("loopSeconds", DEFAULT_LOOP_SECONDS);
     }
 
-    // Frames per loop. Bands move by the same amount each frame at every speed, so a slower
-    // loop needs fewer frames: 8 s -> 24 fps, 16 s -> 12 fps, 32 s -> 6 fps.
-    static final double FRAMES_PER_LOOP = 192, MIN_FPS = 6, MAX_FPS = 24;
+    // Frames per loop, so bands move by at most 1/384 of a loop per frame, and at least 12
+    // updates a second, below which slow motion looks like steps even when each step is
+    // small: 8-16 s -> 24 fps, 24 s -> about 15 fps, 32 s and slower -> 12 fps.
+    static final double FRAMES_PER_LOOP = 384, MIN_FPS = 12, MAX_FPS = 24;
 
     /**
      * Milliseconds between frames for a loop length on a display refreshing at refreshHz.
@@ -68,14 +69,15 @@ final class Looks {
         double target = targetFps(loopSeconds, throttled);
         int vsyncs = Math.max(1, (int) Math.round(refresh / target));
         while (refresh / vsyncs > MAX_FPS + .01) vsyncs++;
-        while (vsyncs > 1 && refresh / vsyncs < MIN_FPS - .01) vsyncs--;
+        while (vsyncs > 1 && refresh / vsyncs < Math.min(MIN_FPS, target) - .01) vsyncs--;
         return vsyncs * 1000 / refresh;
     }
 
     /** The content frame rate before it is fitted to the display's refresh rate. */
     static double targetFps(int loopSeconds, boolean throttled) {
-        double target = FRAMES_PER_LOOP / loopSeconds / (throttled ? 2 : 1);
-        return Math.max(MIN_FPS, Math.min(MAX_FPS, target));
+        // Throttling halves the rate at every speed, so it may drop below MIN_FPS.
+        double target = Math.max(MIN_FPS, Math.min(MAX_FPS, FRAMES_PER_LOOP / loopSeconds));
+        return throttled ? target / 2 : target;
     }
 
     /** Advances an animation phase by elapsed milliseconds at the saved speed. */
