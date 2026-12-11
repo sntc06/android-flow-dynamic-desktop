@@ -68,8 +68,12 @@ jobs:
           "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out SilkFlow-release.apk unsigned/*-unsigned.apk
-          cert=$("$signer" verify --print-certs SilkFlow-release.apk)
-          grep -Fxi 'Signer #1 certificate SHA-256 digest: 27cf6bbfa57efc62d0e1712c1636d7566d06cb2341756be63f758bd78d7bb1cd' <<< "$cert"
+          # build-tools 37 prints "V3.0 Signer: certificate ..." where older versions print
+          # "Signer #1 certificate ...", so match only the digest and require that every
+          # signer uses the release certificate.
+          digests=$("$signer" verify --print-certs SilkFlow-release.apk \
+            | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' | tr 'A-F' 'a-f' | sort -u)
+          test "$digests" = '27cf6bbfa57efc62d0e1712c1636d7566d06cb2341756be63f758bd78d7bb1cd'
       - uses: actions/upload-artifact@v4
         with:
           name: SilkFlow-release-signed
