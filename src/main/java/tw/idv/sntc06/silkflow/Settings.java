@@ -1,24 +1,27 @@
 package tw.idv.sntc06.silkflow;
 
+import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.WallpaperManager;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ImageSpan;
 import android.view.*;
 import android.widget.*;
-import androidx.appcompat.app.AppCompatActivity;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.color.DynamicColors;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
-public class Settings extends AppCompatActivity {
+public class Settings extends Activity {
     private final String[] slots={"背景","色彩 1","色彩 2","色彩 3","色彩 4","色彩 5"};
-    private final MaterialButton[] swatches=new MaterialButton[6];
+    private final Button[] swatches=new Button[6];
     private final String[] paletteNames=Arrays.copyOf(Looks.names,Looks.names.length+1);
     private SharedPreferences prefs;
     private LinearLayout body;
@@ -26,11 +29,10 @@ public class Settings extends AppCompatActivity {
     private RuntimeShader shader;
     private final Paint paint=new Paint();
     private int shaderStyle=-1;
-    private MaterialButton styles,palettes;
+    private Button styles,palettes;
     private int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
 
     @Override public void onCreate(Bundle state){
-        DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(state);
         prefs=getSharedPreferences("look",MODE_PRIVATE);
         Looks.migrate(prefs);
@@ -48,6 +50,7 @@ public class Settings extends AppCompatActivity {
         TextView title=new TextView(this);
         title.setText("Silk Flow");
         title.setTextSize(28);
+        title.setTextColor(getColor(R.color.on_surface_variant));
         body.addView(title);
         preview=new View(this){
             @Override protected void onDraw(Canvas canvas){
@@ -67,23 +70,19 @@ public class Settings extends AppCompatActivity {
             body.addView(line);
             for(int col=0;col<3;col++){
                 int index=row*3+col;
-                MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-                b.setText(slots[index]);
+                Button b=button(false);
                 b.setPadding(dp(4),0,dp(4),0);
-                b.setIconSize(dp(18));
-                b.setIconTint(null);
-                b.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
                 b.setOnClickListener(v->edit(index));
                 swatches[index]=b;
                 line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             }
         }
-        MaterialButton lucky=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        Button lucky=button(false);
         lucky.setText("好手氣 · I'm Feeling Lucky");
         lucky.setOnClickListener(v->randomize());
         body.addView(lucky);
         if(Intent.ACTION_MAIN.equals(getIntent().getAction())){
-            MaterialButton apply=new MaterialButton(this);
+            Button apply=button(true);
             apply.setText("預覽動態桌布");
             apply.setOnClickListener(v->startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
                 .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,FlowWallpaper.class))));
@@ -92,9 +91,34 @@ public class Settings extends AppCompatActivity {
         refresh();
     }
 
-    private MaterialButton selector(String label,String[] names,String key){
-        MaterialButton b=new MaterialButton(this,null,com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        b.setOnClickListener(v->new MaterialAlertDialogBuilder(this).setTitle(label)
+    /** A Material 3 style button: outlined, or filled for the main action. */
+    private Button button(boolean filled){
+        Button b=new Button(this);
+        int primary=getColor(R.color.primary), text=getColor(filled ? R.color.on_primary : R.color.on_surface_variant);
+        GradientDrawable shape=new GradientDrawable(), mask=new GradientDrawable();
+        shape.setCornerRadius(dp(20));
+        mask.setCornerRadius(dp(20));
+        mask.setColor(Color.WHITE);
+        if(filled) shape.setColor(primary); else shape.setStroke(dp(1),getColor(R.color.outline_variant));
+        RippleDrawable ripple=new RippleDrawable(ColorStateList.valueOf(text & 0x29ffffff),shape,mask);
+        // 40 dp tall shape inside a 48 dp touch target.
+        b.setBackground(new InsetDrawable(ripple,0,dp(4),0,dp(4)));
+        b.setStateListAnimator(null);
+        b.setAllCaps(false);
+        b.setTextColor(text);
+        b.setTextSize(14);
+        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        b.setMinHeight(dp(48));
+        b.setMinimumHeight(dp(48));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(24),0,dp(24),0);
+        return b;
+    }
+
+    private Button selector(String label,String[] names,String key){
+        Button b=button(false);
+        b.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(label)
             .setSingleChoiceItems(names,prefs.getInt(key,0),(dialog,i)->{
                 SharedPreferences.Editor update=prefs.edit();
                 if(i==Looks.names.length && !prefs.contains("customColor0")){
@@ -119,7 +143,12 @@ public class Settings extends AppCompatActivity {
             dot.setShape(GradientDrawable.OVAL);
             dot.setColor(colors[i]);
             dot.setStroke(dp(1),0xff888888);
-            swatches[i].setIcon(dot);
+            // Keep the color dot next to the centered label, as an icon at the text start.
+            InsetDrawable icon=new InsetDrawable(dot,0,0,dp(8),0);
+            icon.setBounds(0,0,dp(26),dp(18));
+            SpannableString label=new SpannableString("\u2009"+slots[i]);
+            label.setSpan(new ImageSpan(icon,ImageSpan.ALIGN_CENTER),0,1,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            swatches[i].setText(label);
             swatches[i].setContentDescription(slots[i]+" "+hex(colors[i]));
         }
         if(s!=shaderStyle){
@@ -235,7 +264,7 @@ public class Settings extends AppCompatActivity {
         box.addView(hue,-1,dp(48));
         ScrollView scroll=new ScrollView(this);
         scroll.addView(box);
-        new MaterialAlertDialogBuilder(this).setTitle(slots[index]).setView(scroll)
+        new AlertDialog.Builder(this).setTitle(slots[index]).setView(scroll)
             .setNegativeButton("取消",null).setPositiveButton("套用",(dialog,which)->{
                 colors[index]=Color.HSVToColor(hsv);
                 saveCustom(prefs.edit(),colors);

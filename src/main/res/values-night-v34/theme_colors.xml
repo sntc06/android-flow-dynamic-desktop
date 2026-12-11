@@ -1,0 +1,8 @@
+<resources>
+    <bool name="light_bars">false</bool>
+    <color name="surface">@android:color/system_surface_dark</color>
+    <color name="primary">@android:color/system_primary_dark</color>
+    <color name="on_primary">@android:color/system_on_primary_dark</color>
+    <color name="outline_variant">@android:color/system_outline_variant_dark</color>
+    <color name="on_surface_variant">@android:color/system_on_surface_variant_dark</color>
+</resources>
