@@ -44,6 +44,24 @@ final class Looks {
         return new android.graphics.RuntimeShader("const int style=" + style + ";\n" + source);
     }
 
+    // The arrangement that every look started with, before Shuffle existed.
+    static final float SEED_X = -1.64894136f, SEED_Y = -28.77328469f;
+
+    /** Sets the noise seed and geometry jitter that Shuffle saves. */
+    static void arrange(android.graphics.RuntimeShader shader, SharedPreferences prefs) {
+        shader.setFloatUniform("seed", prefs.getFloat("seedX", SEED_X), prefs.getFloat("seedY", SEED_Y));
+        shader.setFloatUniform("jitter", prefs.getFloat("jitterX", 0), prefs.getFloat("jitterY", 0));
+    }
+
+    /** Picks a new arrangement: another noise seed and a small change to the style's geometry. */
+    static SharedPreferences.Editor shuffle(SharedPreferences.Editor update) {
+        java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+        return update.putFloat("seedX", (float) random.nextDouble(-32, 32))
+                .putFloat("seedY", (float) random.nextDouble(-32, 32))
+                .putFloat("jitterX", (float) random.nextDouble(-1, 1))
+                .putFloat("jitterY", (float) random.nextDouble(-1, 1));
+    }
+
     static void migrate(SharedPreferences prefs) {
         if (prefs.contains("styleV2")) return;
         int[] oldPalettes = {15,13,14,16,10};

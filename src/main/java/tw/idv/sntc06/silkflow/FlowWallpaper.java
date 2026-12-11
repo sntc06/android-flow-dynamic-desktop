@@ -13,8 +13,9 @@ import android.util.Log;
 import android.view.SurfaceHolder;
 
 public class FlowWallpaper extends WallpaperService {
-    // The shader only uses cos(t) and sin(t), so the phase wraps at 2π without a visible seam.
-    static final double PHASE_PER_MS = 0.00027, TWO_PI = 2 * Math.PI;
+    // The animation loops every 32 s. t runs 0..2π over one loop and the shader is periodic
+    // in it, so wrapping t at 2π leaves no visible seam.
+    static final double TWO_PI = 2 * Math.PI, PHASE_PER_MS = TWO_PI / 32000;
     static final double FPS = 12, THROTTLED_FPS = 6;
     static final String TAG = "SilkFlow";
 
@@ -81,6 +82,7 @@ public class FlowWallpaper extends WallpaperService {
                 paint.setShader(shader);
             }
             shader.setInputShader("rampTexture", Looks.ramp(next, style));
+            Looks.arrange(shader, prefs);
             boolean changed = colors != null && !java.util.Arrays.equals(colors, next);
             colors = next;
             return changed;

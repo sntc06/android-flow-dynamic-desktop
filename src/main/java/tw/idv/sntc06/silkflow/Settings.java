@@ -77,6 +77,13 @@ public class Settings extends Activity {
                 line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
             }
         }
+        Button shuffle=button(false);
+        shuffle.setText("換個排列 · Shuffle");
+        shuffle.setOnClickListener(v->{
+            Looks.shuffle(prefs.edit()).apply();
+            refresh();
+        });
+        body.addView(shuffle);
         Button lucky=button(false);
         lucky.setText("好手氣 · I'm Feeling Lucky");
         lucky.setOnClickListener(v->randomize());
@@ -158,6 +165,7 @@ public class Settings extends Activity {
         }
         shader.setFloatUniform("t",0f);
         shader.setInputShader("rampTexture",Looks.ramp(colors,s));
+        Looks.arrange(shader,prefs);
         preview.invalidate();
     }
 
@@ -170,7 +178,7 @@ public class Settings extends Activity {
             colors[i]=Color.rgb(random.nextInt(256),random.nextInt(256),random.nextInt(256));
         }
         int style=random.nextInt(Looks.styles.length);
-        saveCustom(prefs.edit().putInt("styleV2",style),colors);
+        saveCustom(Looks.shuffle(prefs.edit()).putInt("styleV2",style),colors);
     }
 
     private void saveCustom(SharedPreferences.Editor update,int[] colors) {
