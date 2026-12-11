@@ -30,7 +30,8 @@ public class Settings extends Activity {
     private final Paint paint=new Paint();
     private int shaderStyle=-1;
     // The preview animates like the wallpaper while Settings is in the foreground.
-    private boolean animating;
+    private boolean resumed;
+    private final Runnable nextPreviewFrame=()->preview.invalidate();
     private long previewLast;
     private double previewPhase;
     private Button styles,palettes;
@@ -59,16 +60,19 @@ public class Settings extends Activity {
         preview=new View(this){
             @Override protected void onDraw(Canvas canvas){
                 long now=android.os.SystemClock.uptimeMillis();
-                if(previewLast!=0) previewPhase=Looks.advance(previewPhase,now-previewLast,Looks.loopSeconds(prefs));
-                previewLast=now;
+                int loop=Looks.loopSeconds(prefs);
+                if(previewLast!=0) previewPhase=Looks.advance(previewPhase,now-previewLast,loop);
+                previewLast=loop==Looks.STILL ? 0 : now;
                 shader.setFloatUniform("size",getWidth(),getHeight());
                 shader.setFloatUniform("t",(float)previewPhase);
                 canvas.drawPaint(paint);
                 // The same frame rate rule as the wallpaper; invalidation lands on a vsync.
-                if(animating){
+                // One pending frame at a time, so slider changes cannot start a second chain.
+                removeCallbacks(nextPreviewFrame);
+                if(previewMoves()){
                     float refresh=getDisplay()!=null ? getDisplay().getRefreshRate() : 60;
-                    double interval=Looks.frameIntervalMs(Looks.loopSeconds(prefs),refresh,false);
-                    postInvalidateDelayed(Math.max(0,Math.round(interval-500/refresh)));
+                    double interval=Looks.frameIntervalMs(loop,refresh,false);
+                    postDelayed(nextPreviewFrame,Math.max(0,Math.round(interval-500/refresh)));
                 }
             }
         };
@@ -140,15 +144,20 @@ public class Settings extends Activity {
 
     @Override protected void onResume(){
         super.onResume();
-        // Battery saver keeps the preview still, as it does the wallpaper.
-        animating=!getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+        resumed=true;
         previewLast=0;
         preview.invalidate();
     }
 
     @Override protected void onPause(){
-        animating=false;
+        resumed=false;
         super.onPause();
+    }
+
+    /** The preview animates like the wallpaper: not in battery saver and not at the Still speed. */
+    private boolean previewMoves(){
+        return resumed && !getSystemService(android.os.PowerManager.class).isPowerSaveMode()
+            && Looks.loopSeconds(prefs)!=Looks.STILL;
     }
 
     /** A labelled slider that sets how long one animation loop takes. */
@@ -177,12 +186,18 @@ public class Settings extends Activity {
         speed.setProgressBackgroundTintList(ColorStateList.valueOf(getColor(R.color.outline_variant)));
         speed.setTickMarkTintList(ColorStateList.valueOf(getColor(R.color.on_surface_variant)));
         speed.setProgress(index);
-        Runnable show=()->{int s=Looks.LOOP_SECONDS[speed.getProgress()]; value.setText("每 "+s+" 秒循環 · "+s+" s loop");};
+        Runnable show=()->{
+            int s=Looks.LOOP_SECONDS[speed.getProgress()];
+            value.setText(s==Looks.STILL ? "靜止 · Still" : "每 "+s+" 秒循環 · "+s+" s loop");
+        };
         show.run();
         speed.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar bar,int n,boolean user){
                 show.run();
-                if(user) prefs.edit().putInt("loopSeconds",Looks.LOOP_SECONDS[n]).apply();
+                if(user){
+                    prefs.edit().putInt("loopSeconds",Looks.LOOP_SECONDS[n]).apply();
+                    preview.invalidate();
+                }
             }
             public void onStartTrackingTouch(SeekBar bar){}
             public void onStopTrackingTouch(SeekBar bar){}

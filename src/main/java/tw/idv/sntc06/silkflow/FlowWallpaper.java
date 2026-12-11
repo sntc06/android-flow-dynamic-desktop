@@ -118,7 +118,12 @@ public class FlowWallpaper extends WallpaperService {
             previous = 0;
             shortestNanos = Long.MAX_VALUE;
             longestNanos = 0;
-            if (visible && surface && (!powerSave || needsFirstFrame)) choreographer.postFrameCallback(frame);
+            if (visible && surface && (animates() || needsFirstFrame)) choreographer.postFrameCallback(frame);
+        }
+
+        /** Battery saver and the Still speed show one frame instead of the animation. */
+        boolean animates() {
+            return !powerSave && loopSeconds != Looks.STILL;
         }
 
         float refreshHz() {
@@ -185,7 +190,7 @@ public class FlowWallpaper extends WallpaperService {
             } finally { holder.unlockCanvasAndPost(canvas); }
             drawNanos += System.nanoTime() - start;
             needsFirstFrame = false;
-            if (visible && !powerSave) {
+            if (visible && animates()) {
                 float refresh = refreshHz();
                 double interval = Looks.frameIntervalMs(loopSeconds, refresh, hot);
                 // Vote the wanted rate, not the fitted one: a panel idling at a low refresh

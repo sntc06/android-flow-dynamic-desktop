@@ -44,9 +44,11 @@ final class Looks {
         return new android.graphics.RuntimeShader("const int style=" + style + ";\n" + source);
     }
 
-    // Loop lengths the speed slider offers, slowest first. t runs 0..2π over one loop and
-    // the shader is periodic in it, so the phase wraps at 2π without a visible seam.
-    static final int[] LOOP_SECONDS = {64, 48, 40, 32, 24, 16, 12, 8};
+    // Loop lengths the speed slider offers, slowest first; STILL (0) at the far left stops the
+    // animation. t runs 0..2π over one loop and the shader is periodic in it, so the phase
+    // wraps at 2π without a visible seam.
+    static final int STILL = 0;
+    static final int[] LOOP_SECONDS = {STILL, 64, 48, 40, 32, 24, 16, 12, 8};
     static final int DEFAULT_LOOP_SECONDS = 32;
     static final double TWO_PI = 2 * Math.PI;
 
@@ -82,6 +84,7 @@ final class Looks {
 
     /** Advances an animation phase by elapsed milliseconds at the saved speed. */
     static double advance(double phase, double elapsedMs, int loopSeconds) {
+        if (loopSeconds == STILL) return phase;
         return (phase + elapsedMs * TWO_PI / (loopSeconds * 1000.0)) % TWO_PI;
     }
 
