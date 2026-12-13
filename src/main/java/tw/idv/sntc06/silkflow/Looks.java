@@ -6,6 +6,16 @@ import android.graphics.BitmapShader;
 import android.graphics.Shader;
 
 final class Looks {
+    static void copyLook(SharedPreferences from, SharedPreferences to) {
+        SharedPreferences.Editor edit = to.edit().clear();
+        for (java.util.Map.Entry<String, ?> entry : from.getAll().entrySet()) {
+            Object value = entry.getValue();
+            if (value instanceof Integer number) edit.putInt(entry.getKey(), number);
+            else if (value instanceof Float number) edit.putFloat(entry.getKey(), number);
+        }
+        edit.apply();
+    }
+
     static final String[] styles = {"Liquid", "Rings", "Edges", "Corners", "Ribbon",
             "Arcs", "Glow", "Signal", "Sweep", "Tide"};
     static final String[] names = {"Coral prism", "Neon contour", "Lime ripple", "Coral night", "Lavender haze", "Olive glow", "Ice spectrum", "Rose heat", "Iridescent swirl", "Signal arcs", "Album crate", "Party glow", "Signal green", "Coral sweep", "Ember tide", "Mint silk", "Neon poster"};

@@ -39,8 +39,11 @@ public class Settings extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        prefs=getSharedPreferences("look",MODE_PRIVATE);
-        Looks.migrate(prefs);
+        SharedPreferences applied=getSharedPreferences("look",MODE_PRIVATE);
+        Looks.migrate(applied);
+        boolean launcher=Intent.ACTION_MAIN.equals(getIntent().getAction());
+        prefs=getSharedPreferences(launcher ? "draft" : "preview",MODE_PRIVATE);
+        if (!prefs.contains("styleV2")) Looks.copyLook(applied,prefs);
         paletteNames[Looks.names.length]="自訂";
         ScrollView scroll=new ScrollView(this);
         body=new LinearLayout(this);
@@ -110,8 +113,11 @@ public class Settings extends Activity {
         if(Intent.ACTION_MAIN.equals(getIntent().getAction())){
             Button apply=button(true);
             apply.setText("預覽動態桌布");
-            apply.setOnClickListener(v->startActivity(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,FlowWallpaper.class))));
+            apply.setOnClickListener(v->{
+                Looks.copyLook(prefs,getSharedPreferences("preview",MODE_PRIVATE));
+                startActivityForResult(new Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                    .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,new ComponentName(this,FlowWallpaper.class)),PREVIEW_REQUEST);
+            });
             body.addView(apply);
         }
         refresh();
@@ -220,6 +226,14 @@ public class Settings extends Activity {
             }).setNegativeButton("取消",null).show());
         body.addView(b);
         return b;
+    }
+
+    private static final int PREVIEW_REQUEST=1;
+
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==PREVIEW_REQUEST && result==RESULT_OK)
+            Looks.copyLook(getSharedPreferences("preview",MODE_PRIVATE),getSharedPreferences("look",MODE_PRIVATE));
     }
 
     private void refresh(){

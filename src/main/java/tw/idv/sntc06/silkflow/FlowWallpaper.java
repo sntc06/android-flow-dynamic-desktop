@@ -46,7 +46,7 @@ public class FlowWallpaper extends WallpaperService {
                 schedule();
             }
         };
-        final SharedPreferences prefs = getSharedPreferences("look", MODE_PRIVATE);
+        SharedPreferences prefs;
         // One save writes several keys, so coalesce the callbacks into one update.
         final Runnable applyLook = () -> {
             if (updateLook()) notifyColorsChanged();
@@ -66,8 +66,12 @@ public class FlowWallpaper extends WallpaperService {
         final RenderNode frameNode = new RenderNode("SilkFlowFrame");
         int[] colors;
 
-        Renderer() {
-            Looks.migrate(prefs);
+        @Override public void onCreate(SurfaceHolder holder) {
+            super.onCreate(holder);
+            SharedPreferences applied = getSharedPreferences("look", MODE_PRIVATE);
+            Looks.migrate(applied);
+            prefs = isPreview() ? getSharedPreferences("preview", MODE_PRIVATE) : applied;
+            if (!prefs.contains("styleV2")) Looks.copyLook(applied, prefs);
             frameNode.setUseCompositingLayer(true, new Paint(Paint.FILTER_BITMAP_FLAG));
             frameNode.setPivotX(0);
             frameNode.setPivotY(0);
@@ -80,6 +84,12 @@ public class FlowWallpaper extends WallpaperService {
         }
 
         /** Applies the saved style and palette to the shader. Returns true if the colors changed. */
+        @android.annotation.TargetApi(36)
+        @Override public android.app.wallpaper.WallpaperDescription onApplyWallpaper(int which) {
+            if (isPreview()) Looks.copyLook(prefs, getSharedPreferences("look", MODE_PRIVATE));
+            return super.onApplyWallpaper(which);
+        }
+
         boolean updateLook() {
             int nextStyle = prefs.getInt("styleV2", 0);
             int[] next = Looks.selectedColors(prefs, prefs.getInt("paletteV2", 0)).clone();
