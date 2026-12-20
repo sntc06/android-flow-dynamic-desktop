@@ -134,18 +134,26 @@ final class Looks {
         return (int)Math.round(255*(v <= .0031308 ? 12.92*v : 1.055*Math.pow(v,1/2.4)-.055));
     }
 
-    // Precompute the softened, mirrored colour ramp once per selection.
-    // Cube-root LMS is linearly related to OKLab, so their weighted blends agree.
+    static int[] editableColors(int[] stops) {
+        if (stops.length == 3) return stops.clone();
+        // Mint silk repeats its background hue at the end of the ramp.
+        return new int[]{stops[0], stops[2], stops[1] == stops[5] ? stops[3] : stops[5]};
+    }
+
     static int[] selectedColors(SharedPreferences prefs, int palette) {
         if (palette >= 0 && palette < colors.length) return colors[palette];
-        int[] custom = colors[0].clone();
+        // Keep legacy palettes intact until the next edit.
+        int[] custom = prefs.contains("customColor5") ? colors[0].clone() : editableColors(colors[0]);
         for (int i=0;i<custom.length;i++) custom[i]=prefs.getInt("customColor"+i,custom[i]);
         return custom;
     }
 
+    // Precompute the softened, mirrored colour ramp once per selection.
+    // Cube-root LMS is linearly related to OKLab, so their weighted blends agree.
     static BitmapShader ramp(int[] stopsRgb, int style) {
-        double[][] stops = new double[6][3];
-        for (int i=0;i<6;i++) {
+        int segments = stopsRgb.length - 1;
+        double[][] stops = new double[stopsRgb.length][3];
+        for (int i=0;i<stops.length;i++) {
             int c=stopsRgb[i];
             double r=linear((c>>16)&255), g=linear((c>>8)&255), b=linear(c&255);
             stops[i][0]=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
@@ -161,8 +169,8 @@ final class Looks {
             for (int k=-3;k<=3;k++) {
                 double u=(direct ? 1 : 2)*x/1023.0+k*.0496375;
                 u=direct ? Math.min(1,Math.max(0,u)) : 1-Math.abs(u-2*Math.floor(u/2)-1);
-                double pos=5*(u+chrome*(smooth(smooth(u))-u));
-                int i=Math.min(4,(int)pos);
+                double pos=segments*(u+chrome*(smooth(smooth(u))-u));
+                int i=Math.min(segments-1,(int)pos);
                 double blend=smooth(Math.min(1,Math.max(0,.5+(pos-i-.5)/.953)));
                 double weight=Math.exp(-k*k/4.5);
                 for (int j=0;j<3;j++) sum[j]+=weight*(stops[i][j]+blend*(stops[i+1][j]-stops[i][j]));

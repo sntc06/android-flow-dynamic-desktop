@@ -20,8 +20,8 @@ import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Settings extends Activity {
-    private final String[] slots={"背景","色彩 1","色彩 2","色彩 3","色彩 4","色彩 5"};
-    private final Button[] swatches=new Button[6];
+    private final String[] slots={"背景","主色","輔色"};
+    private final Button[] swatches=new Button[slots.length];
     private final String[] paletteNames=Arrays.copyOf(Looks.names,Looks.names.length+1);
     private SharedPreferences prefs;
     private LinearLayout body;
@@ -86,17 +86,15 @@ public class Settings extends Activity {
         body.addView(preview,frame);
         styles=selector("Style",Looks.styles,"styleV2");
         palettes=selector("Palette",paletteNames,"paletteV2");
-        for(int row=0;row<2;row++){
-            LinearLayout line=new LinearLayout(this);
-            body.addView(line);
-            for(int col=0;col<3;col++){
-                int index=row*3+col;
-                Button b=button(false);
-                b.setPadding(dp(4),0,dp(4),0);
-                b.setOnClickListener(v->edit(index));
-                swatches[index]=b;
-                line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-            }
+        LinearLayout line=new LinearLayout(this);
+        body.addView(line);
+        for(int i=0;i<slots.length;i++){
+            int index=i;
+            Button b=button(false);
+            b.setPadding(dp(4),0,dp(4),0);
+            b.setOnClickListener(v->edit(index));
+            swatches[index]=b;
+            line.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         }
         speedControl();
         Button shuffle=button(false);
@@ -217,7 +215,7 @@ public class Settings extends Activity {
             .setSingleChoiceItems(names,prefs.getInt(key,0),(dialog,i)->{
                 SharedPreferences.Editor update=prefs.edit();
                 if(i==Looks.names.length && !prefs.contains("customColor0")){
-                    int[] current=Looks.selectedColors(prefs,prefs.getInt("paletteV2",0));
+                    int[] current=Looks.editableColors(Looks.selectedColors(prefs,prefs.getInt("paletteV2",0)));
                     for(int j=0;j<current.length;j++) update.putInt("customColor"+j,current[j]);
                 }
                 update.putInt(key,i).apply();
@@ -238,7 +236,8 @@ public class Settings extends Activity {
 
     private void refresh(){
         int s=prefs.getInt("styleV2",0), p=prefs.getInt("paletteV2",0);
-        int[] colors=Looks.selectedColors(prefs,p);
+        int[] stops=Looks.selectedColors(prefs,p);
+        int[] colors=Looks.editableColors(stops);
         styles.setText("Style  ·  "+Looks.styles[s]+"  ▾");
         palettes.setText("Palette  ·  "+paletteNames[p]+"  ▾");
         for(int i=0;i<colors.length;i++){
@@ -259,7 +258,7 @@ public class Settings extends Activity {
             shader=Looks.shader(getResources(),s);
             paint.setShader(shader);
         }
-        shader.setInputShader("rampTexture",Looks.ramp(colors,s));
+        shader.setInputShader("rampTexture",Looks.ramp(stops,s));
         Looks.arrange(shader,prefs);
         preview.invalidate();
     }
@@ -277,6 +276,7 @@ public class Settings extends Activity {
     }
 
     private void saveCustom(SharedPreferences.Editor update,int[] colors) {
+        update.remove("customColor3").remove("customColor4").remove("customColor5");
         for(int i=0;i<colors.length;i++) update.putInt("customColor"+i,colors[i]);
         update.putInt("paletteV2",Looks.names.length)
             .putInt("colorRevision",prefs.getInt("colorRevision",0)+1).apply();
@@ -291,7 +291,7 @@ public class Settings extends Activity {
     }
 
     private void edit(int index){
-        int[] colors=Looks.selectedColors(prefs,prefs.getInt("paletteV2",0)).clone();
+        int[] colors=Looks.editableColors(Looks.selectedColors(prefs,prefs.getInt("paletteV2",0)));
         float[] hsv=new float[3];
         Color.colorToHSV(colors[index],hsv);
         LinearLayout box=new LinearLayout(this);
